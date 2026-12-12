@@ -183,7 +183,8 @@ public sealed class MediaSqueezer
             }
         }
 
-        if (idatConcat.Length == 0)
+        long originalIdatLength = idatConcat.Length;
+        if (originalIdatLength == 0)
         {
             return metadataStripped;
         }
@@ -191,7 +192,7 @@ public sealed class MediaSqueezer
         // Decompress raw PNG scanlines and recompress at SmallestSize
         byte[] rawScanlines;
         idatConcat.Position = 0;
-        using (ZLibStream decomp = new(idatConcat, CompressionMode.Decompress))
+        using (ZLibStream decomp = new(idatConcat, CompressionMode.Decompress, leaveOpen: true))
         using (MemoryStream decompOut = new())
         {
             decomp.CopyTo(decompOut);
@@ -208,7 +209,7 @@ public sealed class MediaSqueezer
             recompressedIdat = compOut.ToArray();
         }
 
-        if (recompressedIdat.Length >= idatConcat.Length)
+        if (recompressedIdat.Length >= originalIdatLength)
         {
             return metadataStripped;
         }
