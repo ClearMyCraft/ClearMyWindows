@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AssemblyName>ClearMyWindows</AssemblyName>
+    <RootNamespace>ClearMyWindows.App</RootNamespace>
+    <ApplicationIcon>..\..\Resources\app.ico</ApplicationIcon>
+    <Version>0.1.0</Version>
+    <Company>Clear My Craft</Company>
+    <Product>ClearMyWindows</Product>
+    <Description>Native Windows 10/11 system cleaner, AI cache sweeper, orphaned AppData uninstaller, and Space Lens disk visualizer.</Description>
+    <Copyright>Copyright (C) 2026 Clear My Craft. GPL-3.0-or-later.</Copyright>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ClearMyWindows.Core\ClearMyWindows.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="..\..\Resources\LogoMark.png" Link="Assets\LogoMark.png" />
+    <Resource Include="..\..\Resources\app.ico" Link="Assets\app.ico" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Build, test & smoke-verify
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-
+
+      - name: Show toolchain
+        shell: pwsh
+        run: dotnet --info
+
+      - name: Run unit tests
+        shell: pwsh
+        run: dotnet test ClearMyWindows.sln --configuration Release --verbosity normal
+
+      - name: Publish single-file win-x64 & win-arm64 packages
+        shell: pwsh
+        run: ./scripts/package.ps1 -Version "0.0.0-ci.${{ github.run_number }}"
+
+      - name: Smoke-test headless WPF demo snapshot
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path "publish/win-x64/ClearMyWindows.exe").Path
+          $smokePng = Join-Path $env:RUNNER_TEMP "smoke.png"
+
+          $psi = [System.Diagnostics.ProcessStartInfo]::new($exe)
+          $psi.ArgumentList.Add("--demo")
+          $psi.ArgumentList.Add("--demo-section=smartCare")
+          $psi.ArgumentList.Add("--demo-snapshot=$smokePng")
+          $psi.UseShellExecute = $false
+          $psi.RedirectStandardOutput = $true
+          $psi.RedirectStandardError = $true
+
+          $proc = [System.Diagnostics.Process]::Start($psi)
+          if (-not $proc.WaitForExit(60000)) {
+            $proc.Kill()
+            throw "ClearMyWindows smoke snapshot timed out after 60s"
+          }
+
+          $stderr = $proc.StandardError.ReadToEnd()
+          if ($proc.ExitCode -ne 0) {
+            throw "ClearMyWindows exited with code $($proc.ExitCode): $stderr"
+          }
+
+          if (-not (Test-Path $smokePng)) {
+            throw "Expected snapshot PNG was not created at $smokePng"
+          }
+
+          $len = (Get-Item $smokePng).Length
+          Write-Host "Smoke snapshot rendered cleanly: $smokePng ($len bytes)"
+          if ($len -lt 15000) {
+            throw "Snapshot PNG unexpectedly small ($len bytes)"
+          }
+
+      - name: Upload CI artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: ClearMyWindows-ci-${{ github.run_number }}
+          path: |
+            dist/*.zip
+            dist/SHA256SUMS.txt
+          retention-days: 14

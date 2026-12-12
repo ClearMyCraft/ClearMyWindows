@@ -1,0 +1,143 @@
+name: Release
+
+# Builds ClearMyWindows on GitHub-hosted Windows runners and publishes a GitHub release.
+# Runs when:
+#   - a version tag such as v1.2.0 is pushed (v1.2.0-beta.1 becomes a pre-release),
+#   - "Auto release" calls it (version bumps and rolling nightly builds),
+#   - started manually from the Actions tab to rebuild an existing tag.
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to (re)build, e.g. v0.1.0'
+        required: true
+  workflow_call:
+    inputs:
+      tag:
+        description: 'Tag to build and publish'
+        required: true
+        type: string
+      version:
+        description: 'Version stamped into the app (defaults to the tag without "v")'
+        required: false
+        type: string
+      nightly:
+        description: 'Publish as the rolling nightly pre-release'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build & publish
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      NIGHTLY: ${{ inputs.nightly && 'true' || 'false' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-
+
+      - name: Resolve version
+        id: version
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          VERSION="${INPUT_VERSION:-${TAG#v}}"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [[ "$NIGHTLY" == "true" || "$VERSION" == *-* ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run unit tests
+        shell: pwsh
+        run: dotnet test ClearMyWindows.sln --configuration Release --verbosity normal
+
+      - name: Package win-x64 & win-arm64 self-contained archives
+        shell: pwsh
+        run: ./scripts/package.ps1 -Version "${{ steps.version.outputs.version }}"
+
+      - name: Smoke-test packaged binary
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path "publish/win-x64/ClearMyWindows.exe").Path
+          $smokePng = Join-Path $env:RUNNER_TEMP "release-smoke.png"
+          $psi = [System.Diagnostics.ProcessStartInfo]::new($exe)
+          $psi.ArgumentList.Add("--demo")
+          $psi.ArgumentList.Add("--demo-section=smartCare")
+          $psi.ArgumentList.Add("--demo-snapshot=$smokePng")
+          $psi.UseShellExecute = $false
+          $psi.RedirectStandardError = $true
+          $proc = [System.Diagnostics.Process]::Start($psi)
+          if (-not $proc.WaitForExit(60000)) {
+            $proc.Kill()
+            throw "Release smoke snapshot timed out"
+          }
+          if ($proc.ExitCode -ne 0 -or -not (Test-Path $smokePng)) {
+            throw "Release smoke test failed ($($proc.ExitCode)): $($proc.StandardError.ReadToEnd())"
+          }
+
+      - name: Extract release notes from CHANGELOG
+        shell: bash
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          awk -v v="$VERSION" '
+            $0 ~ "^## \\[" v "\\]" { found=1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          if [ "$NIGHTLY" = "true" ]; then
+            {
+              echo "Automatic build of \`main\` at ${GITHUB_SHA::7}. Not a stable release; use it to try the newest changes."
+              echo
+              echo "### Latest changes"
+              git log -15 --pretty='- %s (%h)'
+            } > "$RUNNER_TEMP/notes.md"
+          fi
+          if [ ! -s "$RUNNER_TEMP/notes.md" ]; then
+            echo "_No CHANGELOG entry for $VERSION._" > "$RUNNER_TEMP/notes.md"
+          fi
+          cat >> "$RUNNER_TEMP/notes.md" <<'NOTES'
+
+          ---
+          **Install:** download `ClearMyWindows-*-win-x64.zip` (Intel/AMD) or `win-arm64.zip` (Snapdragon/ARM64), extract it, and launch `ClearMyWindows.exe` (self-contained — no .NET runtime install needed).
+          If Microsoft Defender SmartScreen pauses first launch, click **More info → Run anyway** (community builds are unsigned).
+          SHA-256 checksums are in `SHA256SUMS.txt`.
+          NOTES
+
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ env.TAG }}
+          name: ${{ env.NIGHTLY == 'true' && 'ClearMyWindows Nightly' || format('ClearMyWindows {0}', steps.version.outputs.version) }}
+          body_path: ${{ runner.temp }}/notes.md
+          generate_release_notes: ${{ env.NIGHTLY != 'true' }}
+          make_latest: ${{ steps.version.outputs.prerelease == 'true' && 'false' || 'true' }}
+          prerelease: ${{ steps.version.outputs.prerelease }}
+          files: |
+            dist/*.zip
+            dist/SHA256SUMS.txt

@@ -1,0 +1,98 @@
+name: Auto release
+
+# Automatic versions, built on GitHub-hosted runners:
+#   - Every push to main publishes a rolling "Nightly" pre-release with the newest build.
+#   - "Run workflow" in the Actions tab bumps the version (patch / minor / major),
+#     creates the tag and publishes a stable release.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.github/ISSUE_TEMPLATE/**'
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 'Which part of the version to bump'
+        required: true
+        default: patch
+        type: choice
+        options: [patch, minor, major]
+      prerelease:
+        description: 'Pre-release suffix, e.g. beta.1 (leave empty for a stable release)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: auto-release-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
+jobs:
+  prepare:
+    name: Pick version & tag
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.next.outputs.tag }}
+      version: ${{ steps.next.outputs.version }}
+      nightly: ${{ steps.next.outputs.nightly }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Compute next version
+        id: next
+        env:
+          EVENT: ${{ github.event_name }}
+          BUMP: ${{ inputs.bump }}
+          PRE: ${{ inputs.prerelease }}
+        run: |
+          LAST="$(git tag --list 'v*.*.*' --sort=-v:refname | grep -Ev -- '-' | head -n1 || true)"
+          LAST="${LAST:-v0.0.0}"
+          IFS=. read -r MAJOR MINOR PATCH <<< "${LAST#v}"
+          if [ "$EVENT" = "push" ]; then
+            VERSION="${MAJOR}.${MINOR}.$((PATCH + 1))-nightly.${GITHUB_RUN_NUMBER}"
+            echo "tag=nightly" >> "$GITHUB_OUTPUT"
+            echo "nightly=true" >> "$GITHUB_OUTPUT"
+          else
+            case "$BUMP" in
+              major) MAJOR=$((MAJOR + 1)); MINOR=0; PATCH=0 ;;
+              minor) MINOR=$((MINOR + 1)); PATCH=0 ;;
+              *)     PATCH=$((PATCH + 1)) ;;
+            esac
+            VERSION="${MAJOR}.${MINOR}.${PATCH}${PRE:+-$PRE}"
+            echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+            echo "nightly=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Last release: $LAST → next: $VERSION" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove previous nightly
+        if: steps.next.outputs.nightly == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release delete nightly --cleanup-tag --yes --repo "$GITHUB_REPOSITORY" || true
+
+      - name: Create tag
+        env:
+          TAG: ${{ steps.next.outputs.tag }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -f -a "$TAG" -m "Release $TAG" "$GITHUB_SHA"
+          git push -f origin "refs/tags/$TAG"
+
+  release:
+    name: Build & publish
+    needs: prepare
+    # Tags pushed with GITHUB_TOKEN don't trigger other workflows, so call the release workflow directly.
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.prepare.outputs.tag }}
+      version: ${{ needs.prepare.outputs.version }}
+      nightly: ${{ needs.prepare.outputs.nightly == 'true' }}
+    secrets: inherit

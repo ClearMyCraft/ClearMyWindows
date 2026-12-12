@@ -1,0 +1,1175 @@
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Media;
+using ClearMyWindows.App.Themes;
+using ClearMyWindows.Core.Cleaning;
+using ClearMyWindows.Core.Demo;
+using ClearMyWindows.Core.Models;
+using ClearMyWindows.Core.Safety;
+using ClearMyWindows.Core.Scanners;
+using ClearMyWindows.Core.Utilities;
+
+namespace ClearMyWindows.App.ViewModels;
+
+public enum SectionViewStage
+{
+    Hero,
+    Scanning,
+    Results
+}
+
+public sealed class MainViewModel : ObservableObject
+{
+    private readonly EnvironmentPaths _paths;
+    private readonly ExclusionStore _exclusionStore;
+    private readonly JunkScanner _junkScanner;
+    private readonly AIToolsScanner _aiToolsScanner;
+    private readonly AppUninstallerScanner _appScanner;
+    private readonly SpaceLensScanner _spaceLensScanner;
+    private readonly ClutterScanner _clutterScanner;
+    private readonly StartupScanner _startupScanner;
+    private readonly RecycleBinCleaner _cleaner;
+
+    private readonly Dictionary<ToolSection, ScanReport> _cachedScanReports = [];
+    private readonly Stack<SpaceLensNode> _spaceLensHistory = [];
+    private readonly List<SelectableScanItemViewModel> _allCurrentChecklistItems = [];
+    private readonly List<InstalledAppRowViewModel> _allInstalledApps = [];
+
+    private ApplicationsReport? _cachedAppsReport;
+    private SpaceLensNode? _cachedSpaceLensRoot;
+    private SpaceLensNode? _currentSpaceLensNode;
+    private PerformanceReport? _cachedPerformanceReport;
+    private CancellationTokenSource? _scanCts;
+
+    private ToolSection _currentSection = ToolSection.SmartCare;
+    private SectionViewStage _currentStage = SectionViewStage.Hero;
+    private string _scanningPathSubtitle = @"Initializing local Windows scanner…";
+    private string _searchQuery = string.Empty;
+    private string? _activeCategoryFilter;
+    private bool _useRecycleBin = true;
+    private string _headlineNumber = "0";
+    private string _headlineUnit = "B";
+    private string _headlineSuffix = "ready to scan";
+    private string _headlineDetail = string.Empty;
+    private string _selectedSummaryText = "No items selected";
+    private string _cleanButtonText = "Clean";
+    private string? _statusBannerText;
+    private string _cpuPillText = "CPU 14%";
+    private string _ramPillText = "RAM 18.4 / 32.0 GB";
+    private string _diskPillText = "C: 143.6 GB free";
+    private string _spaceLensBreadcrumb = @"Local Disk (C:\)";
+
+    public MainViewModel(bool isDemoMode = false)
+    {
+        IsDemoMode = isDemoMode;
+        _paths = new EnvironmentPaths();
+
+        string? demoExclusionsPath = isDemoMode
+            ? Path.Combine(Path.GetTempPath(), $"ClearMyWindows_DemoExclusions_{Environment.ProcessId}.json")
+            : null;
+
+        _exclusionStore = new ExclusionStore(storageFilePath: demoExclusionsPath, paths: _paths);
+        _junkScanner = new JunkScanner(_paths, _exclusionStore);
+        _aiToolsScanner = new AIToolsScanner(_paths, _exclusionStore);
+        _appScanner = new AppUninstallerScanner(_paths, _exclusionStore);
+        _spaceLensScanner = new SpaceLensScanner(_exclusionStore);
+        _clutterScanner = new ClutterScanner(_paths, _exclusionStore);
+        _startupScanner = new StartupScanner(_paths);
+        _cleaner = new RecycleBinCleaner(_exclusionStore, isDemoMode);
+
+        SidebarItems = SectionThemeCatalog.PrimarySidebarSections;
+
+        SelectSectionCommand = new RelayCommand(param =>
+        {
+            if (param is ToolSection section)
+            {
+                SwitchSection(section);
+            }
+            else if (param is SectionVisualDescriptor desc)
+            {
+                SwitchSection(desc.Section);
+            }
+            else if (param is string name && TryParseSection(name, out ToolSection parsed))
+            {
+                SwitchSection(parsed);
+            }
+        });
+
+        StartScanCommand = new RelayCommand(() => _ = RunScanForCurrentSectionAsync());
+        StopScanCommand = new RelayCommand(() => _scanCts?.Cancel());
+        CleanSelectedCommand = new RelayCommand(() => _ = ExecuteCleanSelectedAsync(), () => CanExecuteClean);
+        SelectCategoryFilterCommand = new RelayCommand(param => ToggleCategoryFilter(param as string));
+        DrillSpaceLensCommand = new RelayCommand(param =>
+        {
+            if (param is SpaceLensRowViewModel row && row.CanDrillIn)
+            {
+                DrillIntoSpaceLens(row.Node);
+            }
+        });
+        NavigateUpSpaceLensCommand = new RelayCommand(NavigateUpSpaceLens, () => CanNavigateUpSpaceLens);
+        LaunchUninstallerCommand = new RelayCommand(param =>
+        {
+            if (param is InstalledAppRowViewModel row)
+            {
+                LaunchAppUninstaller(row.App);
+            }
+        });
+        RevealInExplorerCommand = new RelayCommand(param => RevealPathInExplorer(ExtractPath(param)));
+        CopyPathCommand = new RelayCommand(param => CopyPathToClipboard(ExtractPath(param)));
+        AddExclusionCommand = new RelayCommand(param => AddPathToExclusions(ExtractPath(param)));
+        DismissBannerCommand = new RelayCommand(() => StatusBannerText = null);
+        EmptyRecycleBinCommand = new RelayCommand(ExecuteEmptyRecycleBin);
+        CopyWslCompactCommand = new RelayCommand(() =>
+        {
+            CopyPathToClipboard("wsl --shutdown; Optimize-VHD -Path \"$env:LOCALAPPDATA\\Packages\\*\\LocalState\\ext4.vhdx\" -Mode Full");
+            StatusBannerText = "Copied PowerShell WSL2 VHDX compaction command to clipboard.";
+        });
+
+        RefreshSystemHealthPill();
+    }
+
+    public event Action<SectionVisualDescriptor>? SectionThemeChanged;
+
+    public bool IsDemoMode { get; }
+    public ExclusionStore ExclusionStore => _exclusionStore;
+    public IReadOnlyList<SectionVisualDescriptor> SidebarItems { get; }
+
+    public ObservableCollection<BentoCardViewModel> BentoCards { get; } = [];
+    public ObservableCollection<SelectableScanItemViewModel> FilteredChecklistItems { get; } = [];
+    public ObservableCollection<InstalledAppRowViewModel> FilteredInstalledApps { get; } = [];
+    public ObservableCollection<SpaceLensRowViewModel> SpaceLensRows { get; } = [];
+    public ObservableCollection<StartupRowViewModel> StartupRows { get; } = [];
+    public ObservableCollection<ProcessRowViewModel> TopProcessRows { get; } = [];
+
+    public RelayCommand SelectSectionCommand { get; }
+    public RelayCommand StartScanCommand { get; }
+    public RelayCommand StopScanCommand { get; }
+    public RelayCommand CleanSelectedCommand { get; }
+    public RelayCommand SelectCategoryFilterCommand { get; }
+    public RelayCommand DrillSpaceLensCommand { get; }
+    public RelayCommand NavigateUpSpaceLensCommand { get; }
+    public RelayCommand LaunchUninstallerCommand { get; }
+    public RelayCommand RevealInExplorerCommand { get; }
+    public RelayCommand CopyPathCommand { get; }
+    public RelayCommand AddExclusionCommand { get; }
+    public RelayCommand DismissBannerCommand { get; }
+    public RelayCommand EmptyRecycleBinCommand { get; }
+    public RelayCommand CopyWslCompactCommand { get; }
+
+    public ToolSection CurrentSection
+    {
+        get => _currentSection;
+        private set
+        {
+            if (SetProperty(ref _currentSection, value))
+            {
+                OnPropertyChanged(nameof(CurrentDescriptor));
+                OnPropertyChanged(nameof(IsSmartCareHeroLogoVisible));
+                OnPropertyChanged(nameof(IsAssistantSelected));
+                OnPropertyChanged(nameof(SidebarSelectedIndex));
+                OnPropertyChanged(nameof(AccentPrimaryBrush));
+                OnPropertyChanged(nameof(AccentGradientBrush));
+                UpdateResultsVisibilityFlags();
+            }
+        }
+    }
+
+    public SectionVisualDescriptor CurrentDescriptor => SectionThemeCatalog.Get(_currentSection);
+    public bool IsSmartCareHeroLogoVisible => _currentSection == ToolSection.SmartCare;
+    public bool IsAssistantSelected => _currentSection == ToolSection.Assistant;
+
+    public int SidebarSelectedIndex
+    {
+        get
+        {
+            for (int i = 0; i < SidebarItems.Count; i++)
+            {
+                if (SidebarItems[i].Section == _currentSection)
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+    }
+
+    public Brush AccentPrimaryBrush => new SolidColorBrush(SectionThemeCatalog.ColorFromHex(CurrentDescriptor.AccentHex));
+
+    public Brush AccentGradientBrush
+    {
+        get
+        {
+            LinearGradientBrush brush = new(
+                SectionThemeCatalog.ColorFromHex(CurrentDescriptor.AccentHex),
+                SectionThemeCatalog.ColorFromHex(CurrentDescriptor.SecondaryAccentHex),
+                new Point(0, 0),
+                new Point(1, 1));
+            brush.Freeze();
+            return brush;
+        }
+    }
+
+    public SectionViewStage CurrentStage
+    {
+        get => _currentStage;
+        private set
+        {
+            if (SetProperty(ref _currentStage, value))
+            {
+                OnPropertyChanged(nameof(IsHeroStage));
+                OnPropertyChanged(nameof(IsScanningStage));
+                OnPropertyChanged(nameof(IsResultsStage));
+                UpdateResultsVisibilityFlags();
+            }
+        }
+    }
+
+    public bool IsHeroStage => _currentStage == SectionViewStage.Hero;
+    public bool IsScanningStage => _currentStage == SectionViewStage.Scanning;
+    public bool IsResultsStage => _currentStage == SectionViewStage.Results;
+
+    public bool IsChecklistResultsVisible =>
+        IsResultsStage && _currentSection is ToolSection.SmartCare or ToolSection.AITools or ToolSection.MyClutter;
+    public bool IsApplicationsResultsVisible => IsResultsStage && _currentSection == ToolSection.Applications;
+    public bool IsSpaceLensResultsVisible => IsResultsStage && _currentSection == ToolSection.SpaceLens;
+    public bool IsPerformanceResultsVisible => IsResultsStage && _currentSection == ToolSection.Performance;
+    public bool IsAssistantResultsVisible => IsResultsStage && _currentSection == ToolSection.Assistant;
+    public bool IsBottomCleanBarVisible =>
+        IsResultsStage && _currentSection is ToolSection.SmartCare or ToolSection.AITools or ToolSection.MyClutter or ToolSection.Applications;
+
+    public string ScanningPathSubtitle
+    {
+        get => _scanningPathSubtitle;
+        private set => SetProperty(ref _scanningPathSubtitle, value);
+    }
+
+    public string SearchQuery
+    {
+        get => _searchQuery;
+        set
+        {
+            if (SetProperty(ref _searchQuery, value))
+            {
+                ApplyActiveFilters();
+            }
+        }
+    }
+
+    public bool UseRecycleBin
+    {
+        get => _useRecycleBin;
+        set
+        {
+            if (SetProperty(ref _useRecycleBin, value))
+            {
+                RecalculateSelectionSummary();
+            }
+        }
+    }
+
+    public string HeadlineNumber
+    {
+        get => _headlineNumber;
+        private set => SetProperty(ref _headlineNumber, value);
+    }
+
+    public string HeadlineUnit
+    {
+        get => _headlineUnit;
+        private set => SetProperty(ref _headlineUnit, value);
+    }
+
+    public string HeadlineSuffix
+    {
+        get => _headlineSuffix;
+        private set => SetProperty(ref _headlineSuffix, value);
+    }
+
+    public string HeadlineDetail
+    {
+        get => _headlineDetail;
+        private set => SetProperty(ref _headlineDetail, value);
+    }
+
+    public string SelectedSummaryText
+    {
+        get => _selectedSummaryText;
+        private set => SetProperty(ref _selectedSummaryText, value);
+    }
+
+    public string CleanButtonText
+    {
+        get => _cleanButtonText;
+        private set => SetProperty(ref _cleanButtonText, value);
+    }
+
+    public string? StatusBannerText
+    {
+        get => _statusBannerText;
+        private set
+        {
+            if (SetProperty(ref _statusBannerText, value))
+            {
+                OnPropertyChanged(nameof(HasStatusBanner));
+            }
+        }
+    }
+
+    public bool HasStatusBanner => !string.IsNullOrWhiteSpace(_statusBannerText);
+
+    public string CpuPillText
+    {
+        get => _cpuPillText;
+        private set => SetProperty(ref _cpuPillText, value);
+    }
+
+    public string RamPillText
+    {
+        get => _ramPillText;
+        private set => SetProperty(ref _ramPillText, value);
+    }
+
+    public string DiskPillText
+    {
+        get => _diskPillText;
+        private set => SetProperty(ref _diskPillText, value);
+    }
+
+    public string SpaceLensBreadcrumb
+    {
+        get => _spaceLensBreadcrumb;
+        private set => SetProperty(ref _spaceLensBreadcrumb, value);
+    }
+
+    public bool CanNavigateUpSpaceLens => _spaceLensHistory.Count > 0;
+
+    public bool CanExecuteClean =>
+        _allCurrentChecklistItems.Any(i => i.IsSelected && i.CanToggle);
+
+    public void RefreshSystemHealthPill()
+    {
+        SystemHealthSnapshot snap = IsDemoMode
+            ? DemoData.GetSystemHealth()
+            : StartupScanner.ReadSystemHealthSnapshot();
+
+        CpuPillText = $"CPU {snap.CpuLoadPercent:0}%";
+        RamPillText = $"RAM {ByteFormatter.Format(snap.UsedMemoryBytes)} / {ByteFormatter.Format(snap.TotalMemoryBytes)}";
+        DiskPillText = $"{snap.SystemDriveName} {ByteFormatter.Format(snap.FreeDiskBytes)} free";
+    }
+
+    public void SwitchSection(ToolSection targetSection)
+    {
+        _scanCts?.Cancel();
+        CurrentSection = targetSection;
+        _searchQuery = string.Empty;
+        _activeCategoryFilter = null;
+        OnPropertyChanged(nameof(SearchQuery));
+        SectionThemeChanged?.Invoke(CurrentDescriptor);
+
+        if (targetSection == ToolSection.Assistant)
+        {
+            PresentAssistantStage();
+            return;
+        }
+
+        if (TryPresentCachedResults(targetSection))
+        {
+            return;
+        }
+
+        CurrentStage = SectionViewStage.Hero;
+    }
+
+    public void HydrateInstantDemoSnapshot(string? sectionName, string? stageName = null)
+    {
+        ToolSection target = ToolSection.SmartCare;
+        if (!string.IsNullOrWhiteSpace(sectionName) && TryParseSection(sectionName, out ToolSection parsed))
+        {
+            target = parsed;
+        }
+
+        CurrentSection = target;
+        SectionThemeChanged?.Invoke(CurrentDescriptor);
+
+        if (string.Equals(stageName, "hero", StringComparison.OrdinalIgnoreCase))
+        {
+            CurrentStage = SectionViewStage.Hero;
+            return;
+        }
+
+        switch (target)
+        {
+            case ToolSection.SmartCare:
+                _cachedScanReports[ToolSection.SmartCare] = DemoData.GetSmartCareReport();
+                PresentChecklistReport(_cachedScanReports[ToolSection.SmartCare]);
+                break;
+            case ToolSection.AITools:
+                _cachedScanReports[ToolSection.AITools] = DemoData.GetAIToolsReport();
+                PresentChecklistReport(_cachedScanReports[ToolSection.AITools]);
+                break;
+            case ToolSection.Applications:
+                _cachedAppsReport = DemoData.GetApplicationsReport();
+                PresentApplicationsReport(_cachedAppsReport);
+                break;
+            case ToolSection.SpaceLens:
+                _cachedSpaceLensRoot = DemoData.GetSpaceLensRoot();
+                PresentSpaceLensRoot(_cachedSpaceLensRoot);
+                break;
+            case ToolSection.MyClutter:
+                _cachedScanReports[ToolSection.MyClutter] = DemoData.GetMyClutterReport();
+                PresentChecklistReport(_cachedScanReports[ToolSection.MyClutter]);
+                break;
+            case ToolSection.Performance:
+                _cachedPerformanceReport = DemoData.GetPerformanceReport();
+                PresentPerformanceReport(_cachedPerformanceReport);
+                break;
+            case ToolSection.Assistant:
+                PresentAssistantStage();
+                break;
+        }
+    }
+
+    public async Task RunScanForCurrentSectionAsync()
+    {
+        if (_currentSection == ToolSection.Assistant)
+        {
+            RefreshSystemHealthPill();
+            PresentAssistantStage();
+            return;
+        }
+
+        _scanCts?.Cancel();
+        _scanCts = new CancellationTokenSource();
+        CancellationToken token = _scanCts.Token;
+
+        StatusBannerText = null;
+        _activeCategoryFilter = null;
+        CurrentStage = SectionViewStage.Scanning;
+        ScanningPathSubtitle = IsDemoMode
+            ? @"C:\Users\Alex\AppData\Local\…"
+            : _paths.LocalAppData;
+
+        Progress<string> progress = new(path =>
+        {
+            if (!string.IsNullOrWhiteSpace(path))
+            {
+                ScanningPathSubtitle = path;
+            }
+        });
+
+        try
+        {
+            if (IsDemoMode)
+            {
+                string[] demoPaths =
+                [
+                    @"C:\Users\Alex\AppData\Local\Temp",
+                    @"C:\Users\Alex\AppData\Local\NVIDIA\DXCache",
+                    @"C:\Users\Alex\.nuget\http-cache",
+                    @"C:\Users\Alex\AppData\Roaming\Claude\Cache"
+                ];
+                foreach (string demoStep in demoPaths)
+                {
+                    ScanningPathSubtitle = demoStep;
+                    await Task.Delay(95, token);
+                }
+            }
+
+            switch (_currentSection)
+            {
+                case ToolSection.SmartCare:
+                {
+                    ScanReport report = IsDemoMode
+                        ? DemoData.GetSmartCareReport()
+                        : await _junkScanner.ScanAsync(progress, token);
+                    _cachedScanReports[ToolSection.SmartCare] = report;
+                    PresentChecklistReport(report);
+                    break;
+                }
+                case ToolSection.AITools:
+                {
+                    ScanReport report = IsDemoMode
+                        ? DemoData.GetAIToolsReport()
+                        : await _aiToolsScanner.ScanAsync(progress, token);
+                    _cachedScanReports[ToolSection.AITools] = report;
+                    PresentChecklistReport(report);
+                    break;
+                }
+                case ToolSection.Applications:
+                {
+                    ApplicationsReport report = IsDemoMode
+                        ? DemoData.GetApplicationsReport()
+                        : await _appScanner.ScanAsync(progress, token);
+                    _cachedAppsReport = report;
+                    PresentApplicationsReport(report);
+                    break;
+                }
+                case ToolSection.SpaceLens:
+                {
+                    SpaceLensNode root = IsDemoMode
+                        ? DemoData.GetSpaceLensRoot()
+                        : await _spaceLensScanner.ScanAsync(_paths.UserProfile, progress, token);
+                    _cachedSpaceLensRoot = root;
+                    PresentSpaceLensRoot(root);
+                    break;
+                }
+                case ToolSection.MyClutter:
+                {
+                    ScanReport report = IsDemoMode
+                        ? DemoData.GetMyClutterReport()
+                        : await _clutterScanner.ScanAsync(progress: progress, cancellationToken: token);
+                    _cachedScanReports[ToolSection.MyClutter] = report;
+                    PresentChecklistReport(report);
+                    break;
+                }
+                case ToolSection.Performance:
+                {
+                    PerformanceReport report = IsDemoMode
+                        ? DemoData.GetPerformanceReport()
+                        : await _startupScanner.ScanAsync(14, progress, token);
+                    _cachedPerformanceReport = report;
+                    PresentPerformanceReport(report);
+                    break;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            CurrentStage = SectionViewStage.Hero;
+        }
+        catch (Exception ex)
+        {
+            StatusBannerText = $"Scan encountered an error: {ex.Message}";
+            CurrentStage = SectionViewStage.Hero;
+        }
+    }
+
+    private bool TryPresentCachedResults(ToolSection section)
+    {
+        switch (section)
+        {
+            case ToolSection.SmartCare:
+            case ToolSection.AITools:
+            case ToolSection.MyClutter:
+                if (_cachedScanReports.TryGetValue(section, out ScanReport? report))
+                {
+                    PresentChecklistReport(report);
+                    return true;
+                }
+                return false;
+
+            case ToolSection.Applications:
+                if (_cachedAppsReport is not null)
+                {
+                    PresentApplicationsReport(_cachedAppsReport);
+                    return true;
+                }
+                return false;
+
+            case ToolSection.SpaceLens:
+                if (_cachedSpaceLensRoot is not null)
+                {
+                    PresentSpaceLensRoot(_cachedSpaceLensRoot);
+                    return true;
+                }
+                return false;
+
+            case ToolSection.Performance:
+                if (_cachedPerformanceReport is not null)
+                {
+                    PresentPerformanceReport(_cachedPerformanceReport);
+                    return true;
+                }
+                return false;
+
+            default:
+                return false;
+        }
+    }
+
+    private void PresentChecklistReport(ScanReport report)
+    {
+        _allCurrentChecklistItems.Clear();
+        BentoCards.Clear();
+
+        foreach (ScanCategoryGroup group in report.Groups)
+        {
+            long displayBytes = group.ReclaimableBytes > 0 ? group.ReclaimableBytes : group.ReadOnlyBytes;
+            Color accent = SectionThemeCatalog.ColorFromHex(group.AccentHex);
+            SolidColorBrush accentBrush = new(accent);
+            accentBrush.Freeze();
+            SolidColorBrush glowBrush = new(Color.FromArgb(46, accent.R, accent.G, accent.B));
+            glowBrush.Freeze();
+
+            BentoCards.Add(new BentoCardViewModel
+            {
+                Key = group.Key,
+                Title = group.Title,
+                FormattedBytes = ByteFormatter.Format(displayBytes),
+                ItemCountText = group.ReadOnlyBytes > 0 && group.ReclaimableBytes == 0
+                    ? $"{group.Items.Count} inspect-only"
+                    : $"{group.Items.Count} locations",
+                IconGlyph = group.IconGlyph,
+                AccentBrush = accentBrush,
+                TileGlowBrush = glowBrush
+            });
+
+            foreach (ScanItem item in group.Items)
+            {
+                if (_exclusionStore.IsExcluded(item.Path))
+                {
+                    continue;
+                }
+
+                _allCurrentChecklistItems.Add(new SelectableScanItemViewModel(item, RecalculateSelectionSummary));
+            }
+        }
+
+        if (report.Section == ToolSection.AITools)
+        {
+            (string num, string unit) = ByteFormatter.SplitParts(report.DefaultSelectedBytes);
+            long optInBytes = Math.Max(0, report.TotalReclaimableBytes - report.DefaultSelectedBytes);
+            HeadlineNumber = num;
+            HeadlineUnit = unit;
+            HeadlineSuffix = "of safe AI caches found";
+            HeadlineDetail = optInBytes > 0
+                ? $"Plus {ByteFormatter.Format(optInBytes)} of opt-in local LLM weights & git worktrees (unchecked by default)."
+                : "Logins, API tokens, and CLAUDE.md / AGENTS.md rules are strictly preserved.";
+        }
+        else if (report.Section == ToolSection.MyClutter)
+        {
+            (string num, string unit) = ByteFormatter.SplitParts(report.TotalReclaimableBytes);
+            HeadlineNumber = num;
+            HeadlineUnit = unit;
+            HeadlineSuffix = "of clutter & duplicates located";
+            HeadlineDetail = $"Verified SHA-256 duplicates keep oldest originals unselected · {report.ScannedLocations:N0} files inspected.";
+        }
+        else
+        {
+            (string num, string unit) = ByteFormatter.SplitParts(report.TotalReclaimableBytes);
+            HeadlineNumber = num;
+            HeadlineUnit = unit;
+            HeadlineSuffix = "of junk found";
+            HeadlineDetail = report.TotalInspectOnlyBytes > 0
+                ? $"Scanned {report.ScannedLocations} system & developer paths in {report.Duration.TotalSeconds:0.1}s · {ByteFormatter.Format(report.TotalInspectOnlyBytes)} WSL2/ThumbCache inspect-only."
+                : $"Scanned {report.ScannedLocations} system, GPU shader, and developer toolchain paths in {report.Duration.TotalSeconds:0.1}s.";
+        }
+
+        ApplyActiveFilters();
+        RecalculateSelectionSummary();
+        CurrentStage = SectionViewStage.Results;
+    }
+
+    private void PresentApplicationsReport(ApplicationsReport report)
+    {
+        _allCurrentChecklistItems.Clear();
+        _allInstalledApps.Clear();
+        BentoCards.Clear();
+
+        foreach (OrphanedAppDataItem orphan in report.OrphanedLeftovers)
+        {
+            if (_exclusionStore.IsExcluded(orphan.FullPath))
+            {
+                continue;
+            }
+
+            ScanItem orphanItem = new()
+            {
+                Id = $"orphan-{orphan.Scope}-{orphan.FolderName}",
+                Title = $"{orphan.FolderName} (Orphaned {orphan.Scope} AppData)",
+                Path = orphan.FullPath,
+                SizeBytes = orphan.SizeBytes,
+                CategoryKey = "orphans",
+                Subtitle = $"No matching installed Win32 app or running process · AppData\\{orphan.Scope}",
+                SafetyLevel = CleanupSafetyLevel.Safe,
+                IsSelectedByDefault = true,
+                WarningBadge = $"Orphaned · {orphan.Scope}",
+                LastModified = orphan.LastModified
+            };
+            _allCurrentChecklistItems.Add(new SelectableScanItemViewModel(orphanItem, RecalculateSelectionSummary));
+        }
+
+        foreach (InstalledAppInfo app in report.InstalledApps)
+        {
+            _allInstalledApps.Add(new InstalledAppRowViewModel(app));
+        }
+
+        AddStaticBentoCard("orphans", "Orphaned AppData Leftovers", ByteFormatter.Format(report.TotalOrphanedBytes),
+            $"{_allCurrentChecklistItems.Count} leftover folders", "\uE74D", "#06B6D4");
+        AddStaticBentoCard("installed", "Installed Win32 Software", ByteFormatter.Format(report.TotalInstalledBytes),
+            $"{report.InstalledApps.Count} registered apps", "\uE71D", "#38BDF8");
+
+        (string num, string unit) = ByteFormatter.SplitParts(report.TotalOrphanedBytes);
+        HeadlineNumber = num;
+        HeadlineUnit = unit;
+        HeadlineSuffix = "of orphaned AppData leftovers";
+        HeadlineDetail = $"{report.InstalledApps.Count} installed Win32 applications audited across HKLM & HKCU ({ByteFormatter.Format(report.TotalInstalledBytes)} total footprint).";
+
+        ApplyActiveFilters();
+        RecalculateSelectionSummary();
+        CurrentStage = SectionViewStage.Results;
+    }
+
+    private void PresentSpaceLensRoot(SpaceLensNode root)
+    {
+        _spaceLensHistory.Clear();
+        _currentSpaceLensNode = root;
+        BentoCards.Clear();
+
+        foreach (SpaceLensNode topChild in root.Children.Take(4))
+        {
+            AddStaticBentoCard(
+                topChild.FullPath,
+                topChild.Name,
+                ByteFormatter.Format(topChild.SizeBytes),
+                $"{topChild.ProportionOfParent * 100.0:0.0}% of parent",
+                topChild.IsDirectory ? "\uE8B7" : "\uE7C3",
+                "#14B8A6");
+        }
+
+        RenderCurrentSpaceLensNode();
+        CurrentStage = SectionViewStage.Results;
+    }
+
+    private void RenderCurrentSpaceLensNode()
+    {
+        if (_currentSpaceLensNode is null)
+        {
+            return;
+        }
+
+        (string num, string unit) = ByteFormatter.SplitParts(_currentSpaceLensNode.SizeBytes);
+        HeadlineNumber = num;
+        HeadlineUnit = unit;
+        HeadlineSuffix = $"mapped in {_currentSpaceLensNode.Name}";
+        HeadlineDetail = $"{_currentSpaceLensNode.FileCount:N0} files across {_currentSpaceLensNode.DirectoryCount:N0} folders · Reparse points & NTFS junctions safely skipped.";
+        SpaceLensBreadcrumb = _currentSpaceLensNode.FullPath;
+
+        SpaceLensRows.Clear();
+        long maxSibling = _currentSpaceLensNode.Children.Count > 0
+            ? _currentSpaceLensNode.Children.Max(c => c.SizeBytes)
+            : 1;
+
+        foreach (SpaceLensNode child in _currentSpaceLensNode.Children)
+        {
+            if (!string.IsNullOrWhiteSpace(_searchQuery) &&
+                !child.Name.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase) &&
+                !child.FullPath.Contains(_searchQuery, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            SpaceLensRows.Add(new SpaceLensRowViewModel(child, maxSibling));
+        }
+
+        OnPropertyChanged(nameof(CanNavigateUpSpaceLens));
+        NavigateUpSpaceLensCommand.RaiseCanExecuteChanged();
+    }
+
+    private void DrillIntoSpaceLens(SpaceLensNode target)
+    {
+        if (_currentSpaceLensNode is not null)
+        {
+            _spaceLensHistory.Push(_currentSpaceLensNode);
+        }
+
+        _currentSpaceLensNode = target;
+        RenderCurrentSpaceLensNode();
+    }
+
+    private void NavigateUpSpaceLens()
+    {
+        if (_spaceLensHistory.Count == 0)
+        {
+            return;
+        }
+
+        _currentSpaceLensNode = _spaceLensHistory.Pop();
+        RenderCurrentSpaceLensNode();
+    }
+
+    private void PresentPerformanceReport(PerformanceReport report)
+    {
+        BentoCards.Clear();
+        int highCount = report.StartupEntries.Count(e => e.ImpactLabel == "High");
+        long topRamSum = report.TopProcesses.Sum(p => p.WorkingSetBytes);
+
+        AddStaticBentoCard("startup", "Boot Startup Entries", $"{report.StartupEntries.Count} items",
+            $"{highCount} high-impact boot apps", "\uE7E8", "#F97316");
+        AddStaticBentoCard("ram", "Top Active Processes", ByteFormatter.Format(topRamSum),
+            $"{report.TopProcesses.Count} heaviest processes", "\uE9D9", "#F59E0B");
+        AddStaticBentoCard("health", "Physical Memory Load",
+            $"{ByteFormatter.Format(report.SystemHealth.UsedMemoryBytes)}",
+            $"of {ByteFormatter.Format(report.SystemHealth.TotalMemoryBytes)} total RAM", "\uE950", "#FB7185");
+
+        HeadlineNumber = report.StartupEntries.Count.ToString();
+        HeadlineUnit = "apps";
+        HeadlineSuffix = "configured at Windows sign-in";
+        HeadlineDetail = $"{highCount} high-impact startup items across Registry Run keys · Live top processes using {ByteFormatter.Format(topRamSum)} RAM.";
+
+        ApplyActiveFilters();
+        CurrentStage = SectionViewStage.Results;
+    }
+
+    private void PresentAssistantStage()
+    {
+        RefreshSystemHealthPill();
+        BentoCards.Clear();
+
+        SystemHealthSnapshot snap = IsDemoMode ? DemoData.GetSystemHealth() : StartupScanner.ReadSystemHealthSnapshot();
+        int exclusionCount = _exclusionStore.GetAll().Count;
+
+        AddStaticBentoCard("disk", $"System Drive ({snap.SystemDriveName})", ByteFormatter.Format(snap.FreeDiskBytes),
+            $"free of {ByteFormatter.Format(snap.TotalDiskBytes)}", "\uEDA2", "#38BDF8");
+        AddStaticBentoCard("safety", "SafetyPolicy Shield", "Active",
+            "System32, SSH, .env & CLAUDE.md protected", "\uE72E", "#818CF8");
+        AddStaticBentoCard("exclusions", "Custom Exclusions", $"{exclusionCount} rules",
+            "Persisted in LocalAppData JSON", "\uE713", "#2DD4BF");
+
+        (string freeNum, string freeUnit) = ByteFormatter.SplitParts(snap.FreeDiskBytes);
+        HeadlineNumber = freeNum;
+        HeadlineUnit = freeUnit;
+        HeadlineSuffix = $"available on {snap.SystemDriveName}";
+        HeadlineDetail = "100% local execution · Zero telemetry · Win32 Recycle-Bin-first deletion active.";
+
+        CurrentStage = SectionViewStage.Results;
+    }
+
+    private void AddStaticBentoCard(string key, string title, string valueText, string subText, string glyph, string accentHex)
+    {
+        Color accent = SectionThemeCatalog.ColorFromHex(accentHex);
+        SolidColorBrush accentBrush = new(accent);
+        accentBrush.Freeze();
+        SolidColorBrush glowBrush = new(Color.FromArgb(44, accent.R, accent.G, accent.B));
+        glowBrush.Freeze();
+
+        BentoCards.Add(new BentoCardViewModel
+        {
+            Key = key,
+            Title = title,
+            FormattedBytes = valueText,
+            ItemCountText = subText,
+            IconGlyph = glyph,
+            AccentBrush = accentBrush,
+            TileGlowBrush = glowBrush
+        });
+    }
+
+    private void ToggleCategoryFilter(string? key)
+    {
+        if (string.IsNullOrWhiteSpace(key) ||
+            _currentSection is ToolSection.SpaceLens or ToolSection.Performance or ToolSection.Assistant or ToolSection.Applications)
+        {
+            return;
+        }
+
+        _activeCategoryFilter = string.Equals(_activeCategoryFilter, key, StringComparison.OrdinalIgnoreCase)
+            ? null
+            : key;
+
+        foreach (BentoCardViewModel card in BentoCards)
+        {
+            card.IsActiveFilter = string.Equals(card.Key, _activeCategoryFilter, StringComparison.OrdinalIgnoreCase);
+        }
+
+        ApplyActiveFilters();
+    }
+
+    private void ApplyActiveFilters()
+    {
+        string query = _searchQuery.Trim();
+
+        if (_currentSection is ToolSection.SmartCare or ToolSection.AITools or ToolSection.MyClutter or ToolSection.Applications)
+        {
+            FilteredChecklistItems.Clear();
+            foreach (SelectableScanItemViewModel vm in _allCurrentChecklistItems)
+            {
+                if (!string.IsNullOrEmpty(_activeCategoryFilter) &&
+                    !string.Equals(vm.CategoryKey, _activeCategoryFilter, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (!string.IsNullOrEmpty(query) &&
+                    !vm.Title.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                    !vm.Path.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                    !vm.Subtitle.Contains(query, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                FilteredChecklistItems.Add(vm);
+            }
+        }
+
+        if (_currentSection == ToolSection.Applications)
+        {
+            FilteredInstalledApps.Clear();
+            foreach (InstalledAppRowViewModel app in _allInstalledApps)
+            {
+                if (!string.IsNullOrEmpty(query) &&
+                    !app.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                    !app.PublisherAndVersion.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                    !app.InstallLocationText.Contains(query, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                FilteredInstalledApps.Add(app);
+            }
+        }
+
+        if (_currentSection == ToolSection.SpaceLens)
+        {
+            RenderCurrentSpaceLensNode();
+        }
+
+        if (_currentSection == ToolSection.Performance && _cachedPerformanceReport is not null)
+        {
+            StartupRows.Clear();
+            foreach (StartupEntry entry in _cachedPerformanceReport.StartupEntries)
+            {
+                if (!string.IsNullOrEmpty(query) &&
+                    !entry.Name.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                    !entry.Command.Contains(query, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+                StartupRows.Add(new StartupRowViewModel(entry));
+            }
+
+            TopProcessRows.Clear();
+            long maxWs = _cachedPerformanceReport.TopProcesses.Count > 0
+                ? _cachedPerformanceReport.TopProcesses.Max(p => p.WorkingSetBytes)
+                : 1;
+            foreach (ProcessResourceInfo proc in _cachedPerformanceReport.TopProcesses)
+            {
+                if (!string.IsNullOrEmpty(query) &&
+                    !proc.ProcessName.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                    !proc.Description.Contains(query, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+                TopProcessRows.Add(new ProcessRowViewModel(proc, maxWs));
+            }
+        }
+    }
+
+    private void RecalculateSelectionSummary()
+    {
+        List<SelectableScanItemViewModel> selected = _allCurrentChecklistItems
+            .Where(i => i.IsSelected && i.CanToggle)
+            .ToList();
+
+        long selectedBytes = selected.Sum(i => i.SizeBytes);
+        string modeNote = _useRecycleBin ? "Moves safely to Recycle Bin" : "Permanent deletion";
+
+        if (selected.Count == 0)
+        {
+            SelectedSummaryText = "0 B selected · Check items above to clean";
+            CleanButtonText = "Clean";
+        }
+        else
+        {
+            string formatted = ByteFormatter.Format(selectedBytes);
+            SelectedSummaryText = $"{formatted} selected ({selected.Count} items) · {modeNote}";
+            CleanButtonText = $"Clean {formatted}";
+        }
+
+        OnPropertyChanged(nameof(CanExecuteClean));
+        CleanSelectedCommand.RaiseCanExecuteChanged();
+    }
+
+    private async Task ExecuteCleanSelectedAsync()
+    {
+        List<SelectableScanItemViewModel> toClean = _allCurrentChecklistItems
+            .Where(i => i.IsSelected && i.CanToggle)
+            .ToList();
+
+        if (toClean.Count == 0)
+        {
+            return;
+        }
+
+        CleanOperationResult result = await _cleaner.CleanItemsAsync(
+            toClean.Select(vm => vm.Item),
+            sendToRecycleBin: _useRecycleBin);
+
+        if (result.WasDemoNoOp)
+        {
+            StatusBannerText = $"Demo Mode: Simulated cleaning {ByteFormatter.Format(result.ReclaimedBytes)} ({result.DeletedCount} items) to Recycle Bin — zero files touched.";
+            return;
+        }
+
+        HashSet<string> cleanedPaths = new(
+            toClean.Where(vm => !File.Exists(vm.Path) && !Directory.Exists(vm.Path)).Select(vm => vm.Path),
+            StringComparer.OrdinalIgnoreCase);
+
+        _allCurrentChecklistItems.RemoveAll(vm => cleanedPaths.Contains(vm.Path));
+        ApplyActiveFilters();
+        RecalculateSelectionSummary();
+        RefreshSystemHealthPill();
+
+        string binSuffix = result.UsedRecycleBin ? "to the Windows Recycle Bin" : "permanently";
+        string lockedNote = result.SkippedLockedCount > 0 ? $" ({result.SkippedLockedCount} active/locked items skipped)" : string.Empty;
+        StatusBannerText = $"Reclaimed {ByteFormatter.Format(result.ReclaimedBytes)} ({result.DeletedCount} items moved {binSuffix}){lockedNote}.";
+    }
+
+    private void LaunchAppUninstaller(InstalledAppInfo app)
+    {
+        if (IsDemoMode)
+        {
+            StatusBannerText = $"Demo Mode: Simulated launching official uninstaller for {app.DisplayName}.";
+            return;
+        }
+
+        bool started = _appScanner.LaunchOfficialUninstaller(app, isDemoMode: false);
+        StatusBannerText = started
+            ? $"Launched official vendor uninstaller for {app.DisplayName}."
+            : $"Could not launch uninstaller for {app.DisplayName}.";
+    }
+
+    private void ExecuteEmptyRecycleBin()
+    {
+        if (IsDemoMode)
+        {
+            StatusBannerText = "Demo Mode: Simulated emptying Windows Recycle Bin (no files modified).";
+            return;
+        }
+
+        bool ok = _cleaner.EmptySystemRecycleBin();
+        RefreshSystemHealthPill();
+        StatusBannerText = ok
+            ? "Windows Recycle Bin emptied."
+            : "Recycle Bin is already empty.";
+    }
+
+    public void AddPathToExclusions(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        if (_exclusionStore.Add(path, "Added from ClearMyWindows UI"))
+        {
+            _allCurrentChecklistItems.RemoveAll(i => _exclusionStore.IsExcluded(i.Path));
+            ApplyActiveFilters();
+            RecalculateSelectionSummary();
+            StatusBannerText = $"Added '{path}' to persistent exclusions.";
+        }
+        else
+        {
+            StatusBannerText = $"'{path}' is already in exclusions.";
+        }
+    }
+
+    public void RefreshAfterExclusionsEdited()
+    {
+        _allCurrentChecklistItems.RemoveAll(i => _exclusionStore.IsExcluded(i.Path));
+        ApplyActiveFilters();
+        RecalculateSelectionSummary();
+        if (_currentSection == ToolSection.Assistant)
+        {
+            PresentAssistantStage();
+        }
+    }
+
+    private void RevealPathInExplorer(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        if (IsDemoMode && !File.Exists(path) && !Directory.Exists(path))
+        {
+            StatusBannerText = $"Demo Mode path: {path}";
+            return;
+        }
+
+        try
+        {
+            if (File.Exists(path))
+            {
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = "explorer.exe",
+                    Arguments = $"/select,\"{path}\"",
+                    UseShellExecute = true
+                });
+            }
+            else if (Directory.Exists(path))
+            {
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = "explorer.exe",
+                    Arguments = $"\"{path}\"",
+                    UseShellExecute = true
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            StatusBannerText = $"Unable to open Explorer: {ex.Message}";
+        }
+    }
+
+    private void CopyPathToClipboard(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return;
+        }
+
+        try
+        {
+            Clipboard.SetText(text);
+            StatusBannerText = $"Copied to clipboard: {text}";
+        }
+        catch (Exception)
+        {
+            // Headless clipboard lock fallback
+        }
+    }
+
+    private static string? ExtractPath(object? param) => param switch
+    {
+        string s => s,
+        SelectableScanItemViewModel s => s.Path,
+        InstalledAppRowViewModel a => a.Path,
+        SpaceLensRowViewModel l => l.Path,
+        StartupRowViewModel st => st.Path,
+        _ => null
+    };
+
+    private void UpdateResultsVisibilityFlags()
+    {
+        OnPropertyChanged(nameof(IsChecklistResultsVisible));
+        OnPropertyChanged(nameof(IsApplicationsResultsVisible));
+        OnPropertyChanged(nameof(IsSpaceLensResultsVisible));
+        OnPropertyChanged(nameof(IsPerformanceResultsVisible));
+        OnPropertyChanged(nameof(IsAssistantResultsVisible));
+        OnPropertyChanged(nameof(IsBottomCleanBarVisible));
+    }
+
+    public static bool TryParseSection(string raw, out ToolSection section)
+    {
+        string normalized = raw.Trim().Replace("-", "").Replace("_", "").Replace(" ", "").ToLowerInvariant();
+        section = normalized switch
+        {
+            "smartcare" or "junk" => ToolSection.SmartCare,
+            "aitools" or "ai" => ToolSection.AITools,
+            "applications" or "apps" or "uninstaller" => ToolSection.Applications,
+            "spacelens" or "disk" or "lens" => ToolSection.SpaceLens,
+            "myclutter" or "clutter" or "duplicates" => ToolSection.MyClutter,
+            "performance" or "startup" => ToolSection.Performance,
+            "assistant" => ToolSection.Assistant,
+            _ => ToolSection.SmartCare
+        };
+        return normalized is "smartcare" or "junk" or "aitools" or "ai" or "applications" or "apps" or "uninstaller"
+            or "spacelens" or "disk" or "lens" or "myclutter" or "clutter" or "duplicates" or "performance" or "startup" or "assistant";
+    }
+}
