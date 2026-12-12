@@ -340,7 +340,7 @@ public sealed partial class DriverStoreScanner
             return;
         }
 
-        Dictionary<string, List<(DirectoryInfo Dir, long Bytes)>> byInfPrefix = new(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, List<(DirectoryInfo Dir, long Bytes, DateTime LatestWriteUtc)>> byInfPrefix = new(StringComparer.OrdinalIgnoreCase);
 
         try
         {
@@ -360,13 +360,13 @@ public sealed partial class DriverStoreScanner
                     continue;
                 }
 
-                long bytes = MeasureUnfilteredDirectoryBytes(sub, cancellationToken);
-                if (!byInfPrefix.TryGetValue(originalInf, out List<(DirectoryInfo, long)>? list))
+                (long bytes, DateTime latestWriteUtc) = MeasureUnfilteredDirectoryBytes(sub, cancellationToken);
+                if (!byInfPrefix.TryGetValue(originalInf, out List<(DirectoryInfo, long, DateTime)>? list))
                 {
                     list = [];
                     byInfPrefix[originalInf] = list;
                 }
-                list.Add((sub, bytes));
+                list.Add((sub, bytes, latestWriteUtc));
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -378,7 +378,7 @@ public sealed partial class DriverStoreScanner
                      .Where(r => !string.IsNullOrEmpty(r.OriginalInfName))
                      .GroupBy(r => r.OriginalInfName, StringComparer.OrdinalIgnoreCase))
         {
-            if (!byInfPrefix.TryGetValue(recGroup.Key, out List<(DirectoryInfo Dir, long Bytes)>? candidateFolders) ||
+            if (!byInfPrefix.TryGetValue(recGroup.Key, out List<(DirectoryInfo Dir, long Bytes, DateTime LatestWriteUtc)>? candidateFolders) ||
                 candidateFolders.Count == 0)
             {
                 continue;
@@ -386,8 +386,9 @@ public sealed partial class DriverStoreScanner
 
             // Pair newest driver records with most recently modified repository folders
             List<MutableDriverRecord> orderedRecs = OrderNewestFirst(recGroup).ToList();
-            List<(DirectoryInfo Dir, long Bytes)> orderedDirs = candidateFolders
-                .OrderByDescending(d => d.Dir.LastWriteTimeUtc)
+            List<(DirectoryInfo Dir, long Bytes, DateTime LatestWriteUtc)> orderedDirs = candidateFolders
+                .OrderByDescending(d => d.LatestWriteUtc)
+                .ThenByDescending(d => d.Dir.Name, StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
             for (int i = 0; i < orderedRecs.Count && i < orderedDirs.Count; i++)
@@ -398,9 +399,10 @@ public sealed partial class DriverStoreScanner
         }
     }
 
-    private static long MeasureUnfilteredDirectoryBytes(DirectoryInfo root, CancellationToken cancellationToken)
+    private static (long TotalBytes, DateTime LatestWriteUtc) MeasureUnfilteredDirectoryBytes(DirectoryInfo root, CancellationToken cancellationToken)
     {
         long total = 0;
+        DateTime latest = DateTime.MinValue;
         Stack<DirectoryInfo> stack = new();
         stack.Push(root);
 
@@ -412,7 +414,15 @@ public sealed partial class DriverStoreScanner
             {
                 foreach (FileInfo f in cur.EnumerateFiles("*", DirectorySizer.SafeFlatEnumeration))
                 {
-                    try { total += f.Length; } catch { }
+                    try
+                    {
+                        total += f.Length;
+                        if (f.LastWriteTimeUtc > latest)
+                        {
+                            latest = f.LastWriteTimeUtc;
+                        }
+                    }
+                    catch { }
                 }
 
                 foreach (DirectoryInfo sub in cur.EnumerateDirectories("*", DirectorySizer.SafeFlatEnumeration))
@@ -428,7 +438,12 @@ public sealed partial class DriverStoreScanner
             }
         }
 
-        return total;
+        if (latest == DateTime.MinValue)
+        {
+            try { latest = root.LastWriteTimeUtc; } catch { }
+        }
+
+        return (total, latest);
     }
 
     private static IOrderedEnumerable<MutableDriverRecord> OrderNewestFirst(IEnumerable<MutableDriverRecord> items) =>
