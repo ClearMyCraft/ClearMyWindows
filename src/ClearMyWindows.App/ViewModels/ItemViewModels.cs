@@ -184,3 +184,147 @@ public sealed class ProcessRowViewModel
     public string FormattedMemory => ByteFormatter.Format(Process.WorkingSetBytes);
     public double BarWidthPixels { get; }
 }
+
+public sealed class BrowserPushGrantRowViewModel : ObservableObject
+{
+    private readonly Action _onChanged;
+    private bool _isSelected;
+
+    public BrowserPushGrantRowViewModel(BrowserNotificationGrant grant, Action onChanged)
+    {
+        Grant = grant;
+        _onChanged = onChanged;
+        _isSelected = grant.IsSelectedByDefault;
+        (RiskBadgeText, BadgeBackground, BadgeForeground) = grant.RiskLevel switch
+        {
+            BrowserPushRiskLevel.HighRiskScareware => ("Scareware / Spam", Freeze("#36EF4444"), Freeze("#FCA5A5")),
+            BrowserPushRiskLevel.Suspicious => ("Suspicious", Freeze("#36F59E0B"), Freeze("#FCD34D")),
+            BrowserPushRiskLevel.Trusted => ("Trusted · Keep", Freeze("#2810B981"), Freeze("#6EE7B7")),
+            _ => ("Allowed", Freeze("#2694A3B8"), Freeze("#CBD5E1"))
+        };
+    }
+
+    public BrowserNotificationGrant Grant { get; }
+    public string Origin => Grant.Origin;
+    public string BrowserAndProfile => $"{Grant.BrowserName} ({Grant.ProfileName})";
+    public string ReasonSubtitle => string.Join(" · ", Grant.RiskReasons);
+    public string RiskBadgeText { get; }
+    public Brush BadgeBackground { get; }
+    public Brush BadgeForeground { get; }
+
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set
+        {
+            if (SetProperty(ref _isSelected, value))
+            {
+                _onChanged();
+            }
+        }
+    }
+
+    private static SolidColorBrush Freeze(string hex)
+    {
+        SolidColorBrush b = new(SectionThemeCatalog.ColorFromHex(hex));
+        b.Freeze();
+        return b;
+    }
+}
+
+public sealed class HygieneToggleRowViewModel : ObservableObject
+{
+    private readonly Action<HygieneToggleRowViewModel, bool> _onToggled;
+    private bool _isDeNagEnabled;
+
+    public HygieneToggleRowViewModel(HygieneToggleState state, Action<HygieneToggleRowViewModel, bool> onToggled)
+    {
+        State = state;
+        _isDeNagEnabled = state.IsDeNagEnabled;
+        _onToggled = onToggled;
+    }
+
+    public HygieneToggleState State { get; }
+    public string Id => State.Id;
+    public string Title => State.Title;
+    public string Description => State.Description;
+
+    public bool IsDeNagEnabled
+    {
+        get => _isDeNagEnabled;
+        set
+        {
+            if (SetProperty(ref _isDeNagEnabled, value))
+            {
+                _onToggled(this, value);
+            }
+        }
+    }
+}
+
+public sealed class ContextMenuGhostRowViewModel : ObservableObject
+{
+    private bool _isSelected = true;
+
+    public ContextMenuGhostRowViewModel(ContextMenuGhostEntry entry)
+    {
+        Entry = entry;
+    }
+
+    public ContextMenuGhostEntry Entry { get; }
+    public string MenuLabel => Entry.MenuLabel;
+    public string MissingBinaryPath => Entry.MissingBinaryPath;
+    public string Subtitle => $"{Entry.HandlerKind} · HKCU\\{Entry.RegistrySubKeyPath}";
+
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set => SetProperty(ref _isSelected, value);
+    }
+}
+
+public sealed class VhdxDiskRowViewModel
+{
+    public VhdxDiskRowViewModel(VhdxDiskEntry entry)
+    {
+        Entry = entry;
+    }
+
+    public VhdxDiskEntry Entry { get; }
+    public string DisplayName => Entry.DisplayName;
+    public string FilePath => Entry.FilePath;
+    public string FormattedSize => ByteFormatter.Format(Entry.SizeOnDiskBytes);
+    public string SourceBadge => Entry.SourceKind;
+}
+
+public sealed class DriverPackageRowViewModel : ObservableObject
+{
+    private bool _isSelected;
+
+    public DriverPackageRowViewModel(DriverPackageEntry entry)
+    {
+        Entry = entry;
+        _isSelected = entry.IsSelectedByDefault;
+    }
+
+    public DriverPackageEntry Entry { get; }
+    public string Title => $"{Entry.ProviderName} · {Entry.ClassName} ({Entry.PublishedInfName})";
+    public string Subtitle => string.IsNullOrEmpty(Entry.DriverVersion)
+        ? $"{Entry.OriginalInfName} · {Entry.ProtectionReason}"
+        : $"v{Entry.DriverVersion} · {Entry.OriginalInfName} · {Entry.ProtectionReason}";
+    public string FormattedSize => Entry.SizeBytes > 0 ? ByteFormatter.Format(Entry.SizeBytes) : "System";
+    public bool CanToggle => !Entry.IsProtectedLatest;
+    public string StatusBadge => Entry.IsProtectedLatest ? "Locked · Latest" : "Superseded";
+
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set
+        {
+            if (!Entry.IsProtectedLatest)
+            {
+                SetProperty(ref _isSelected, value);
+            }
+        }
+    }
+}

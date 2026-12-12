@@ -192,6 +192,14 @@ public partial class MainShellControl : UserControl
         }
     }
 
+    private void OnCompactVhdxButtonClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: VhdxDiskRowViewModel vhdxRow })
+        {
+            ViewModel?.CompactVhdxDiskCommand.Execute(vhdxRow);
+        }
+    }
+
     private void OnContextRevealClick(object sender, RoutedEventArgs e)
     {
         string? path = ExtractContextMenuTargetPath(sender);

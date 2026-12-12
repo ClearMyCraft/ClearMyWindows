@@ -121,7 +121,12 @@ public sealed class JunkScanner
         // Visual Studio ComponentModelCache scan across VS versions
         ScanVisualStudioCaches(devItems, progress, cancellationToken, ref scannedLocations);
 
-        // Read-only WSL2 ext4.vhdx virtual disk size inspection (NEVER auto-deleted!)
+        // PC Gaming Redistributables (_CommonRedist, DirectX, VC++) & Unreal/Unity Crash Dumps
+        GamingJunkScanner gamingScanner = new(_paths, _exclusions);
+        IReadOnlyList<ScanItem> gamingItems = gamingScanner.ScanGamingJunk(progress, cancellationToken);
+        scannedLocations += gamingItems.Count;
+
+        // Read-only WSL2 & Docker .vhdx virtual disk size inspection (compacted via VhdxCompactor, never auto-deleted!)
         ScanWslVirtualDisks(wslInsights, progress, cancellationToken, ref scannedLocations);
 
         List<ScanCategoryGroup> groups = [];
@@ -162,6 +167,19 @@ public sealed class JunkScanner
                 AccentHex = "#06B6D4",
                 IconGlyph = "\uE943",
                 Items = devItems.OrderByDescending(i => i.SizeBytes).ToList()
+            });
+        }
+
+        if (gamingItems.Count > 0)
+        {
+            groups.Add(new ScanCategoryGroup
+            {
+                Key = "gaming",
+                Title = "PC Gaming & Crash Dumps",
+                Description = "Duplicate Steam/Epic/GOG _CommonRedist installers (DirectX, VC++, PhysX) & Unreal/Unity crash dumps.",
+                AccentHex = "#10B981",
+                IconGlyph = "\uE7FC",
+                Items = gamingItems
             });
         }
 

@@ -4,6 +4,7 @@ public enum ToolSection
 {
     SmartCare,
     AITools,
+    ShieldPrivacy,
     Applications,
     SpaceLens,
     MyClutter,

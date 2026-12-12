@@ -3,13 +3,17 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Media;
+using Microsoft.Win32;
 using ClearMyWindows.App.Themes;
 using ClearMyWindows.Core.Cleaning;
 using ClearMyWindows.Core.Demo;
+using ClearMyWindows.Core.Hygiene;
 using ClearMyWindows.Core.Models;
+using ClearMyWindows.Core.Privacy;
 using ClearMyWindows.Core.Safety;
 using ClearMyWindows.Core.Scanners;
 using ClearMyWindows.Core.Utilities;
+using ClearMyWindows.Core.VirtualDisks;
 
 namespace ClearMyWindows.App.ViewModels;
 
@@ -30,6 +34,11 @@ public sealed class MainViewModel : ObservableObject
     private readonly SpaceLensScanner _spaceLensScanner;
     private readonly ClutterScanner _clutterScanner;
     private readonly StartupScanner _startupScanner;
+    private readonly BrowserPushScanner _browserPushScanner;
+    private readonly WindowsHygieneManager _hygieneManager;
+    private readonly VhdxCompactor _vhdxCompactor;
+    private readonly DriverStoreScanner _driverStoreScanner;
+    private readonly PrivacyScrubber _privacyScrubber;
     private readonly RecycleBinCleaner _cleaner;
 
     private readonly Dictionary<ToolSection, ScanReport> _cachedScanReports = [];
@@ -41,6 +50,8 @@ public sealed class MainViewModel : ObservableObject
     private SpaceLensNode? _cachedSpaceLensRoot;
     private SpaceLensNode? _currentSpaceLensNode;
     private PerformanceReport? _cachedPerformanceReport;
+    private ShieldPrivacyReport? _cachedShieldPrivacyReport;
+    private DriverStoreReport? _cachedDriverStoreReport;
     private CancellationTokenSource? _scanCts;
 
     private ToolSection _currentSection = ToolSection.SmartCare;
@@ -77,7 +88,12 @@ public sealed class MainViewModel : ObservableObject
         _spaceLensScanner = new SpaceLensScanner(_exclusionStore);
         _clutterScanner = new ClutterScanner(_paths, _exclusionStore);
         _startupScanner = new StartupScanner(_paths);
+        _browserPushScanner = new BrowserPushScanner(_paths);
+        _hygieneManager = new WindowsHygieneManager(_paths);
+        _vhdxCompactor = new VhdxCompactor(_paths, _exclusionStore);
+        _driverStoreScanner = new DriverStoreScanner(_paths);
         _cleaner = new RecycleBinCleaner(_exclusionStore, isDemoMode);
+        _privacyScrubber = new PrivacyScrubber(_cleaner);
 
         SidebarItems = SectionThemeCatalog.PrimarySidebarSections;
 
@@ -123,9 +139,22 @@ public sealed class MainViewModel : ObservableObject
         EmptyRecycleBinCommand = new RelayCommand(ExecuteEmptyRecycleBin);
         CopyWslCompactCommand = new RelayCommand(() =>
         {
-            CopyPathToClipboard("wsl --shutdown; Optimize-VHD -Path \"$env:LOCALAPPDATA\\Packages\\*\\LocalState\\ext4.vhdx\" -Mode Full");
-            StatusBannerText = "Copied PowerShell WSL2 VHDX compaction command to clipboard.";
+            CopyPathToClipboard("wsl --shutdown");
+            StatusBannerText = "Copied 'wsl --shutdown' command. Use Guided VHDX Compactor below to shrink sparse virtual disks directly via VirtDisk.dll.";
         });
+        BlockSelectedPushGrantsCommand = new RelayCommand(ExecuteBlockSelectedPushGrants);
+        RemoveSelectedContextGhostsCommand = new RelayCommand(ExecuteRemoveSelectedContextGhosts);
+        RestoreHygieneSnapshotCommand = new RelayCommand(ExecuteRestoreHygieneSnapshot);
+        SanitizeClipboardUrlsCommand = new RelayCommand(ExecuteSanitizeClipboardUrls);
+        ScrubMetadataFilesCommand = new RelayCommand(ExecuteScrubMetadataFiles);
+        CompactVhdxDiskCommand = new RelayCommand(param =>
+        {
+            if (param is VhdxDiskRowViewModel row)
+            {
+                _ = ExecuteCompactVhdxAsync(row);
+            }
+        });
+        CleanSupersededDriversCommand = new RelayCommand(() => _ = ExecuteCleanSupersededDriversAsync());
 
         RefreshSystemHealthPill();
     }
@@ -142,6 +171,11 @@ public sealed class MainViewModel : ObservableObject
     public ObservableCollection<SpaceLensRowViewModel> SpaceLensRows { get; } = [];
     public ObservableCollection<StartupRowViewModel> StartupRows { get; } = [];
     public ObservableCollection<ProcessRowViewModel> TopProcessRows { get; } = [];
+    public ObservableCollection<BrowserPushGrantRowViewModel> BrowserPushRows { get; } = [];
+    public ObservableCollection<HygieneToggleRowViewModel> HygieneToggleRows { get; } = [];
+    public ObservableCollection<ContextMenuGhostRowViewModel> ContextMenuGhostRows { get; } = [];
+    public ObservableCollection<VhdxDiskRowViewModel> VhdxDiskRows { get; } = [];
+    public ObservableCollection<DriverPackageRowViewModel> DriverPackageRows { get; } = [];
 
     public RelayCommand SelectSectionCommand { get; }
     public RelayCommand StartScanCommand { get; }
@@ -157,6 +191,13 @@ public sealed class MainViewModel : ObservableObject
     public RelayCommand DismissBannerCommand { get; }
     public RelayCommand EmptyRecycleBinCommand { get; }
     public RelayCommand CopyWslCompactCommand { get; }
+    public RelayCommand BlockSelectedPushGrantsCommand { get; }
+    public RelayCommand RemoveSelectedContextGhostsCommand { get; }
+    public RelayCommand RestoreHygieneSnapshotCommand { get; }
+    public RelayCommand SanitizeClipboardUrlsCommand { get; }
+    public RelayCommand ScrubMetadataFilesCommand { get; }
+    public RelayCommand CompactVhdxDiskCommand { get; }
+    public RelayCommand CleanSupersededDriversCommand { get; }
 
     public ToolSection CurrentSection
     {
@@ -232,6 +273,7 @@ public sealed class MainViewModel : ObservableObject
 
     public bool IsChecklistResultsVisible =>
         IsResultsStage && _currentSection is ToolSection.SmartCare or ToolSection.AITools or ToolSection.MyClutter;
+    public bool IsShieldPrivacyResultsVisible => IsResultsStage && _currentSection == ToolSection.ShieldPrivacy;
     public bool IsApplicationsResultsVisible => IsResultsStage && _currentSection == ToolSection.Applications;
     public bool IsSpaceLensResultsVisible => IsResultsStage && _currentSection == ToolSection.SpaceLens;
     public bool IsPerformanceResultsVisible => IsResultsStage && _currentSection == ToolSection.Performance;
@@ -409,6 +451,10 @@ public sealed class MainViewModel : ObservableObject
                 _cachedScanReports[ToolSection.AITools] = DemoData.GetAIToolsReport();
                 PresentChecklistReport(_cachedScanReports[ToolSection.AITools]);
                 break;
+            case ToolSection.ShieldPrivacy:
+                _cachedShieldPrivacyReport = DemoData.GetShieldPrivacyReport();
+                PresentShieldPrivacyReport(_cachedShieldPrivacyReport);
+                break;
             case ToolSection.Applications:
                 _cachedAppsReport = DemoData.GetApplicationsReport();
                 PresentApplicationsReport(_cachedAppsReport);
@@ -497,6 +543,15 @@ public sealed class MainViewModel : ObservableObject
                     PresentChecklistReport(report);
                     break;
                 }
+                case ToolSection.ShieldPrivacy:
+                {
+                    ShieldPrivacyReport report = IsDemoMode
+                        ? DemoData.GetShieldPrivacyReport()
+                        : await Task.Run(() => BuildLiveShieldPrivacyReport(token), token);
+                    _cachedShieldPrivacyReport = report;
+                    PresentShieldPrivacyReport(report);
+                    break;
+                }
                 case ToolSection.Applications:
                 {
                     ApplicationsReport report = IsDemoMode
@@ -580,6 +635,14 @@ public sealed class MainViewModel : ObservableObject
                 if (_cachedPerformanceReport is not null)
                 {
                     PresentPerformanceReport(_cachedPerformanceReport);
+                    return true;
+                }
+                return false;
+
+            case ToolSection.ShieldPrivacy:
+                if (_cachedShieldPrivacyReport is not null)
+                {
+                    PresentShieldPrivacyReport(_cachedShieldPrivacyReport);
                     return true;
                 }
                 return false;
@@ -821,20 +884,334 @@ public sealed class MainViewModel : ObservableObject
         SystemHealthSnapshot snap = IsDemoMode ? DemoData.GetSystemHealth() : StartupScanner.ReadSystemHealthSnapshot();
         int exclusionCount = _exclusionStore.GetAll().Count;
 
+        VhdxDiskRows.Clear();
+        IReadOnlyList<VhdxDiskEntry> vhdxList = IsDemoMode
+            ?
+            [
+                new VhdxDiskEntry
+                {
+                    Id = "demo-vhdx-ubuntu",
+                    DisplayName = "WSL2 (Ubuntu-24.04)",
+                    SourceKind = "WSL2",
+                    FilePath = @"C:\Users\Alex\AppData\Local\Packages\CanonicalGroupLimited.Ubuntu24.04LTS\LocalState\ext4.vhdx",
+                    SizeOnDiskBytes = 28L * 1024 * 1024 * 1024
+                },
+                new VhdxDiskEntry
+                {
+                    Id = "demo-vhdx-docker",
+                    DisplayName = "Docker Engine (docker_data)",
+                    SourceKind = "Docker",
+                    FilePath = @"C:\Users\Alex\AppData\Local\Docker\wsl\disk\docker_data.vhdx",
+                    SizeOnDiskBytes = 16L * 1024 * 1024 * 1024
+                }
+            ]
+            : _vhdxCompactor.DiscoverVirtualDisks();
+
+        foreach (VhdxDiskEntry d in vhdxList)
+        {
+            VhdxDiskRows.Add(new VhdxDiskRowViewModel(d));
+        }
+
+        DriverPackageRows.Clear();
+        _cachedDriverStoreReport ??= IsDemoMode
+            ? DemoData.GetDriverStoreDemoReport()
+            : new DriverStoreReport { Packages = [], IsProcessElevated = DriverStoreScanner.CheckIsAdministrator() };
+
+        foreach (DriverPackageEntry pkg in _cachedDriverStoreReport.Packages)
+        {
+            DriverPackageRows.Add(new DriverPackageRowViewModel(pkg));
+        }
+
+        if (!IsDemoMode && DriverPackageRows.Count == 0)
+        {
+            _ = LoadLiveDriversForAssistantAsync();
+        }
+
         AddStaticBentoCard("disk", $"System Drive ({snap.SystemDriveName})", ByteFormatter.Format(snap.FreeDiskBytes),
             $"free of {ByteFormatter.Format(snap.TotalDiskBytes)}", "\uEDA2", "#38BDF8");
-        AddStaticBentoCard("safety", "SafetyPolicy Shield", "Active",
-            "System32, SSH, .env & CLAUDE.md protected", "\uE72E", "#818CF8");
+        AddStaticBentoCard("vhdx", "Virtual Disks (.vhdx)", $"{VhdxDiskRows.Count} disks",
+            "VirtDisk.dll Home & Pro compactor", "\uE950", "#818CF8");
+        AddStaticBentoCard("drivers", "Superseded Drivers", ByteFormatter.Format(_cachedDriverStoreReport.TotalSupersededBytes),
+            "Active & latest drivers locked", "\uE7F4", "#2DD4BF");
         AddStaticBentoCard("exclusions", "Custom Exclusions", $"{exclusionCount} rules",
-            "Persisted in LocalAppData JSON", "\uE713", "#2DD4BF");
+            "Persisted in LocalAppData JSON", "\uE713", "#A78BFA");
 
         (string freeNum, string freeUnit) = ByteFormatter.SplitParts(snap.FreeDiskBytes);
         HeadlineNumber = freeNum;
         HeadlineUnit = freeUnit;
         HeadlineSuffix = $"available on {snap.SystemDriveName}";
-        HeadlineDetail = "100% local execution · Zero telemetry · Win32 Recycle-Bin-first deletion active.";
+        HeadlineDetail = "Guided VirtDisk.dll WSL2/Docker .vhdx compaction · pnputil DriverStore cleanup · Hard SafetyPolicy active.";
 
         CurrentStage = SectionViewStage.Results;
+    }
+
+    private async Task LoadLiveDriversForAssistantAsync()
+    {
+        try
+        {
+            _cachedDriverStoreReport = await _driverStoreScanner.ScanAsync();
+            DriverPackageRows.Clear();
+            foreach (DriverPackageEntry pkg in _cachedDriverStoreReport.Packages)
+            {
+                DriverPackageRows.Add(new DriverPackageRowViewModel(pkg));
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    private ShieldPrivacyReport BuildLiveShieldPrivacyReport(CancellationToken cancellationToken)
+    {
+        Stopwatch sw = Stopwatch.StartNew();
+        BrowserPushScanReport push = _browserPushScanner.Scan(cancellationToken);
+        IReadOnlyList<HygieneToggleState> toggles = _hygieneManager.ReadToggleStates();
+        IReadOnlyList<ContextMenuGhostEntry> ghosts = _hygieneManager.ScanContextMenuGhosts();
+        IReadOnlyList<SystemSpaceGiantEntry> giants = _hygieneManager.InspectSystemSpaceGiants();
+        sw.Stop();
+
+        return new ShieldPrivacyReport
+        {
+            BrowserPush = push,
+            HygieneToggles = toggles,
+            ContextMenuGhosts = ghosts,
+            SpaceGiants = giants,
+            Duration = sw.Elapsed,
+            IsDemo = false
+        };
+    }
+
+    private void PresentShieldPrivacyReport(ShieldPrivacyReport report)
+    {
+        BentoCards.Clear();
+        BrowserPushRows.Clear();
+        HygieneToggleRows.Clear();
+        ContextMenuGhostRows.Clear();
+
+        foreach (BrowserNotificationGrant grant in report.BrowserPush.Grants)
+        {
+            BrowserPushRows.Add(new BrowserPushGrantRowViewModel(grant, () => { }));
+        }
+
+        foreach (HygieneToggleState toggle in report.HygieneToggles)
+        {
+            HygieneToggleRows.Add(new HygieneToggleRowViewModel(toggle, OnHygieneToggleSwitched));
+        }
+
+        foreach (ContextMenuGhostEntry ghost in report.ContextMenuGhosts)
+        {
+            ContextMenuGhostRows.Add(new ContextMenuGhostRowViewModel(ghost));
+        }
+
+        int riskyPushCount = report.BrowserPush.Grants.Count(g =>
+            g.RiskLevel is BrowserPushRiskLevel.HighRiskScareware or BrowserPushRiskLevel.Suspicious);
+        int policyHijacks = report.BrowserPush.PolicyFindings.Count(p => p.IsSuspiciousHijack);
+        int enabledDeNagCount = report.HygieneToggles.Count(t => t.IsDeNagEnabled);
+
+        AddStaticBentoCard("push", "Browser Push Nuker", $"{riskyPushCount} risky",
+            $"{report.BrowserPush.Grants.Count} total grants · {policyHijacks} forced policies", "\uEA18", "#10B981");
+        AddStaticBentoCard("denag", "Win11 De-Nag Switches", $"{enabledDeNagCount} / {report.HygieneToggles.Count} active",
+            "Reversible HKCU JSON snapshots", "\uE713", "#06B6D4");
+        AddStaticBentoCard("ghosts", "Context-Menu Ghosts", $"{report.ContextMenuGhosts.Count} orphaned",
+            "Missing right-click .exe / .dll targets", "\uE8B7", "#38BDF8");
+        AddStaticBentoCard("scrubber", "Privacy & URL Sanitizer", "Offline",
+            "EXIF / Office scrubber & utm_* cleaner", "\uE72E", "#34D399");
+
+        HeadlineNumber = (riskyPushCount + report.ContextMenuGhosts.Count + policyHijacks).ToString();
+        HeadlineUnit = "exposures";
+        HeadlineSuffix = "detected across browser push & shell hygiene";
+        HeadlineDetail = $"{riskyPushCount} scareware/spam push notification grants · {policyHijacks} forced browser policy alerts · {report.ContextMenuGhosts.Count} orphaned Explorer menu ghosts.";
+
+        CurrentStage = SectionViewStage.Results;
+    }
+
+    private void OnHygieneToggleSwitched(HygieneToggleRowViewModel row, bool enabled)
+    {
+        bool ok = _hygieneManager.SetToggle(row.Id, enabled, IsDemoMode);
+        if (ok)
+        {
+            StatusBannerText = IsDemoMode
+                ? $"Demo Mode: Simulated setting '{row.Title}' ({(enabled ? "Quiet" : "Default")})."
+                : $"Saved HKCU snapshot and updated '{row.Title}'.";
+        }
+    }
+
+    private void ExecuteBlockSelectedPushGrants()
+    {
+        List<BrowserPushGrantRowViewModel> selected = BrowserPushRows.Where(r => r.IsSelected).ToList();
+        if (selected.Count == 0)
+        {
+            StatusBannerText = "Select at least one browser notification origin to block.";
+            return;
+        }
+
+        BrowserPushRevokeResult res = _browserPushScanner.RevokeGrants(
+            selected.Select(s => s.Grant),
+            deleteInsteadOfBlock: false,
+            allowWhileBrowserRunning: false,
+            isDemoMode: IsDemoMode);
+
+        if (res.WasDemoNoOp)
+        {
+            StatusBannerText = $"Demo Mode: Simulated backing up profiles & blocking {res.RevokedCount} notification sender(s).";
+            return;
+        }
+
+        if (res.BlockedRunningBrowsers.Count > 0)
+        {
+            StatusBannerText = $"Close {string.Join(", ", res.BlockedRunningBrowsers)} first so profile changes are not overwritten on exit.";
+            return;
+        }
+
+        foreach (BrowserPushGrantRowViewModel done in selected)
+        {
+            BrowserPushRows.Remove(done);
+        }
+
+        StatusBannerText = $"Backed up browser profile(s) and blocked {res.RevokedCount} notification origin(s).";
+    }
+
+    private void ExecuteRemoveSelectedContextGhosts()
+    {
+        List<ContextMenuGhostRowViewModel> selected = ContextMenuGhostRows.Where(g => g.IsSelected).ToList();
+        if (selected.Count == 0)
+        {
+            StatusBannerText = "No orphaned context-menu items selected.";
+            return;
+        }
+
+        int removed = _hygieneManager.RemoveContextMenuGhosts(selected.Select(s => s.Entry), IsDemoMode);
+        if (IsDemoMode)
+        {
+            StatusBannerText = $"Demo Mode: Simulated backing up & removing {removed} orphaned Explorer context-menu key(s).";
+            return;
+        }
+
+        foreach (ContextMenuGhostRowViewModel item in selected)
+        {
+            ContextMenuGhostRows.Remove(item);
+        }
+
+        StatusBannerText = $"Backed up HKCU snapshot and removed {removed} orphaned Explorer context-menu key(s).";
+    }
+
+    private void ExecuteRestoreHygieneSnapshot()
+    {
+        (bool ok, string msg) = _hygieneManager.RestoreLatestSnapshot(IsDemoMode);
+        if (ok && !IsDemoMode)
+        {
+            HygieneToggleRows.Clear();
+            foreach (HygieneToggleState st in _hygieneManager.ReadToggleStates())
+            {
+                HygieneToggleRows.Add(new HygieneToggleRowViewModel(st, OnHygieneToggleSwitched));
+            }
+        }
+        StatusBannerText = msg;
+    }
+
+    private void ExecuteSanitizeClipboardUrls()
+    {
+        try
+        {
+            string current = Clipboard.ContainsText() ? Clipboard.GetText() : string.Empty;
+            if (string.IsNullOrWhiteSpace(current))
+            {
+                StatusBannerText = "Clipboard does not currently contain text or URLs.";
+                return;
+            }
+
+            ClipboardSanitizeResult result = ClipboardSanitizer.SanitizeText(current);
+            if (!result.WasModified)
+            {
+                StatusBannerText = "Clipboard URLs are already clean (0 tracking parameters found).";
+                return;
+            }
+
+            Clipboard.SetText(result.SanitizedText);
+            StatusBannerText = $"Stripped {result.ParametersStrippedCount} tracking parameter(s) ({string.Join(", ", result.StrippedParameterNames.Take(5))}) across {result.UrlsCleanedCount} URL(s).";
+        }
+        catch (Exception ex)
+        {
+            StatusBannerText = $"Clipboard access error: {ex.Message}";
+        }
+    }
+
+    private void ExecuteScrubMetadataFiles()
+    {
+        OpenFileDialog dlg = new()
+        {
+            Title = "Select Images or Office Documents to Scrub Metadata Offline",
+            Filter = "Images & Office Files (*.jpg;*.jpeg;*.png;*.webp;*.docx;*.xlsx;*.pptx)|*.jpg;*.jpeg;*.png;*.webp;*.docx;*.xlsx;*.pptx",
+            Multiselect = true
+        };
+
+        if (dlg.ShowDialog() != true || dlg.FileNames.Length == 0)
+        {
+            return;
+        }
+
+        int filesScrubbed = 0;
+        int totalFields = 0;
+        foreach (string file in dlg.FileNames)
+        {
+            MetadataScrubFileResult res = _privacyScrubber.ScrubFile(file, replaceInPlaceViaRecycleBin: false);
+            if (res.Succeeded)
+            {
+                filesScrubbed++;
+                totalFields += res.StrippedFieldsCount;
+            }
+        }
+
+        StatusBannerText = $"Wrote {filesScrubbed} clean '.clean' copy/copies ({totalFields} EXIF/GPS/XMP/Office metadata fields stripped).";
+    }
+
+    private async Task ExecuteCompactVhdxAsync(VhdxDiskRowViewModel row)
+    {
+        StatusBannerText = $"Compacting {row.DisplayName} via Win32 VirtDisk.dll…";
+        VhdxCompactResult res = await _vhdxCompactor.CompactVirtualDiskAsync(
+            row.FilePath,
+            shutdownWslFirst: true,
+            isDemoMode: IsDemoMode);
+        StatusBannerText = res.Message;
+    }
+
+    private async Task ExecuteCleanSupersededDriversAsync()
+    {
+        List<DriverPackageRowViewModel> selected = DriverPackageRows
+            .Where(d => d.IsSelected && d.CanToggle)
+            .ToList();
+
+        if (selected.Count == 0)
+        {
+            StatusBannerText = "No superseded DriverStore packages selected.";
+            return;
+        }
+
+        int removed = 0;
+        string? lastMsg = null;
+        foreach (DriverPackageRowViewModel row in selected)
+        {
+            (bool ok, bool needsAdmin, string msg) = await _driverStoreScanner.DeleteSupersededDriverAsync(row.Entry, IsDemoMode);
+            lastMsg = msg;
+            if (needsAdmin)
+            {
+                StatusBannerText = msg;
+                return;
+            }
+
+            if (ok)
+            {
+                removed++;
+                if (!IsDemoMode)
+                {
+                    DriverPackageRows.Remove(row);
+                }
+            }
+        }
+
+        StatusBannerText = IsDemoMode
+            ? $"Demo Mode: Simulated removing {removed} superseded DriverStore package(s) via pnputil (latest active driver remained locked)."
+            : (removed > 0 ? $"Removed {removed} superseded driver package(s) via pnputil." : (lastMsg ?? "No driver packages removed."));
     }
 
     private void AddStaticBentoCard(string key, string title, string valueText, string subText, string glyph, string accentHex)
@@ -860,7 +1237,7 @@ public sealed class MainViewModel : ObservableObject
     private void ToggleCategoryFilter(string? key)
     {
         if (string.IsNullOrWhiteSpace(key) ||
-            _currentSection is ToolSection.SpaceLens or ToolSection.Performance or ToolSection.Assistant or ToolSection.Applications)
+            _currentSection is ToolSection.SpaceLens or ToolSection.Performance or ToolSection.Assistant or ToolSection.Applications or ToolSection.ShieldPrivacy)
         {
             return;
         }
@@ -1148,6 +1525,7 @@ public sealed class MainViewModel : ObservableObject
     private void UpdateResultsVisibilityFlags()
     {
         OnPropertyChanged(nameof(IsChecklistResultsVisible));
+        OnPropertyChanged(nameof(IsShieldPrivacyResultsVisible));
         OnPropertyChanged(nameof(IsApplicationsResultsVisible));
         OnPropertyChanged(nameof(IsSpaceLensResultsVisible));
         OnPropertyChanged(nameof(IsPerformanceResultsVisible));
@@ -1162,6 +1540,7 @@ public sealed class MainViewModel : ObservableObject
         {
             "smartcare" or "junk" => ToolSection.SmartCare,
             "aitools" or "ai" => ToolSection.AITools,
+            "shieldprivacy" or "shield" or "privacy" => ToolSection.ShieldPrivacy,
             "applications" or "apps" or "uninstaller" => ToolSection.Applications,
             "spacelens" or "disk" or "lens" => ToolSection.SpaceLens,
             "myclutter" or "clutter" or "duplicates" => ToolSection.MyClutter,
@@ -1169,7 +1548,8 @@ public sealed class MainViewModel : ObservableObject
             "assistant" => ToolSection.Assistant,
             _ => ToolSection.SmartCare
         };
-        return normalized is "smartcare" or "junk" or "aitools" or "ai" or "applications" or "apps" or "uninstaller"
-            or "spacelens" or "disk" or "lens" or "myclutter" or "clutter" or "duplicates" or "performance" or "startup" or "assistant";
+        return normalized is "smartcare" or "junk" or "aitools" or "ai" or "shieldprivacy" or "shield" or "privacy"
+            or "applications" or "apps" or "uninstaller" or "spacelens" or "disk" or "lens"
+            or "myclutter" or "clutter" or "duplicates" or "performance" or "startup" or "assistant";
     }
 }

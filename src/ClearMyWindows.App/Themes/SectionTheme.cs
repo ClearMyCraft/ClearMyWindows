@@ -27,7 +27,7 @@ public static class SectionThemeCatalog
             ToolSection.SmartCare,
             "Smart Care",
             "Smart Care",
-            "Sweep Windows system junk, DirectX & NVIDIA/AMD shader caches, and developer package caches in one safe pass.",
+            "Sweep Windows system junk, GPU shader caches, developer package stores, and duplicate PC gaming redistributables in one pass.",
             "\uE945",
             ColorFromHex("#6366F1"),
             ColorFromHex("#8B5CF6"),
@@ -36,9 +36,9 @@ public static class SectionThemeCatalog
             "#C084FC",
             "Scan",
             [
-                new("\uE74D", "System Junk & Update Caches", @"%TEMP%, CrashDumps, Windows Error Reporting, ThumbCache & SoftwareDistribution"),
-                new("\uE7F4", "DirectX, NVIDIA, AMD & Intel Shaders", "Reclaims stale compiled GPU pipeline caches while skipping locked active shaders"),
-                new("\uE943", "Developer Toolchains & WSL2 Insights", "NuGet, npm, pnpm, Bun, Cargo, Gradle, pip, uv, Go & read-only WSL2 ext4.vhdx inspection")
+                new("\uE74D", "System Junk, Shaders & Update Caches", @"%TEMP%, CrashDumps, WER, SoftwareDistribution, and DirectX / NVIDIA / AMD / Intel shaders"),
+                new("\uE943", "Developer Toolchains & WSL2 / Docker VHDX", "NuGet, npm, pnpm, Bun, Cargo, Gradle, pip, uv, Go & guided VirtDisk.dll .vhdx compaction"),
+                new("\uE7FC", "PC Gaming Redistributables & Crash Dumps", "Finds duplicate Steam, Epic & GOG _CommonRedist installers (DirectX, VC++, PhysX) and engine crash dumps")
             ]),
         new(
             ToolSection.AITools,
@@ -56,6 +56,23 @@ public static class SectionThemeCatalog
                 new("\uE945", "Claude, ChatGPT, Codex, Gemini & Grok", "Cleans rebuildable Electron caches & VM bundles while preserving logins & CLAUDE.md / AGENTS.md"),
                 new("\uE943", "Cursor, Windsurf & GitHub Copilot", "Purges stale V8 CachedData, GPUCache, and editor webview artifacts"),
                 new("\uE8AD", "Opt-In LLM Weights & Agent Worktrees", "Ollama / LM Studio / HuggingFace models and git worktrees stay unchecked with dirty-tree warnings")
+            ]),
+        new(
+            ToolSection.ShieldPrivacy,
+            "Shield & Privacy",
+            "Shield & Privacy",
+            "Block browser push-notification scams, silence reversible Windows 11 OS ads, scrub file EXIF/Office metadata, and clean tracking URLs.",
+            "\uEA18",
+            ColorFromHex("#10B981"),
+            ColorFromHex("#06B6D4"),
+            ColorFromHex("#2563EB"),
+            "#34D399",
+            "#22D3EE",
+            "Audit",
+            [
+                new("\uEA18", "Browser Notification Scam Nuker & Policy Audit", "Scans Chrome, Edge, Brave, Opera, Vivaldi, Arc & Firefox push grants with automatic profile backups"),
+                new("\uE713", "Reversible Windows 11 De-Nag & Ghost Cleaner", "1-click HKCU switches for Start/Lock Screen/Explorer ads with JSON restore snapshots + context-menu ghost finder"),
+                new("\uE72E", "Offline Metadata Scrubber & Tracking-URL Cleaner", "Strips JPEG/PNG/WebP EXIF/GPS & Office OpenXML author fields locally and scrubs utm_* / fbclid / gclid links")
             ]),
         new(
             ToolSection.Applications,
@@ -128,8 +145,8 @@ public static class SectionThemeCatalog
         new(
             ToolSection.Assistant,
             "Assistant",
-            "Hygiene Assistant",
-            "Actionable local storage insights, WSL2 virtual disk compaction tips, and active SafetyPolicy protections.",
+            "System Giants & DriverStore",
+            "Guided VirtDisk.dll WSL2/Docker .vhdx compactor, superseded DriverStore package cleaner, and System Space Giants.",
             "\uE9CE",
             ColorFromHex("#4F46E5"),
             ColorFromHex("#06B6D4"),
@@ -138,9 +155,9 @@ public static class SectionThemeCatalog
             "#22D3EE",
             "Refresh",
             [
-                new("\uE72E", "Hard SafetyPolicy Guard Active", @"Protects C:\Windows\System32, Program Files, SSH keys, .env, auth.json, CLAUDE.md & AGENTS.md"),
-                new("\uEDA2", "WSL2 VHDX Offline Compaction Guide", "Step-by-step commands to shrink sparse Ubuntu & Docker ext4.vhdx virtual disks safely"),
-                new("\uE74D", "Recycle-Bin-First Architecture", "Uses native Win32 SHFileOperationW (FOF_ALLOWUNDO) so cleaned files remain restorable")
+                new("\uEDA2", "Guided WSL2 & Docker .vhdx Compactor", "Shrinks sparse ext4.vhdx & docker_data.vhdx blocks via Win32 VirtDisk.dll on Windows 11 Home & Pro"),
+                new("\uE7F4", "Superseded DriverStore Package Cleaner", "Identifies obsolete multi-GB GPU & device drivers via pnputil while locking active and latest packages"),
+                new("\uE72E", "System Space Giants & SafetyPolicy", "Inspects hiberfil.sys & Windows.old safely while blocking System32, SSH keys, .env & CLAUDE.md")
             ])
     ];
 

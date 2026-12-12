@@ -163,7 +163,7 @@ public static class DemoData
                     Id = "demo-dev-pnpm",
                     Title = "pnpm Content Store",
                     Path = @"C:\Users\Alex\AppData\Local\pnpm\store",
-                    SizeBytes = FromGiB(2.4),
+                    SizeBytes = FromGiB(1.9),
                     CategoryKey = "devtools",
                     Subtitle = "Content-addressable pnpm package store · 31,420 files",
                     SafetyLevel = CleanupSafetyLevel.Safe,
@@ -175,7 +175,7 @@ public static class DemoData
                     Id = "demo-dev-nuget",
                     Title = "NuGet HTTP & v3 Cache",
                     Path = @"C:\Users\Alex\.nuget\http-cache",
-                    SizeBytes = FromGiB(1.7),
+                    SizeBytes = FromGiB(1.4),
                     CategoryKey = "devtools",
                     Subtitle = "Cached NuGet feed metadata & .nupkg payloads · 2,190 files",
                     SafetyLevel = CleanupSafetyLevel.Safe,
@@ -187,7 +187,7 @@ public static class DemoData
                     Id = "demo-dev-cargo",
                     Title = "Rust Cargo Registry Cache",
                     Path = @"C:\Users\Alex\.cargo\registry\cache",
-                    SizeBytes = FromGiB(1.3),
+                    SizeBytes = FromGiB(1.1),
                     CategoryKey = "devtools",
                     Subtitle = "Downloaded crates.io .crate archives · 1,408 files",
                     SafetyLevel = CleanupSafetyLevel.Safe,
@@ -199,7 +199,7 @@ public static class DemoData
                     Id = "demo-dev-gradle",
                     Title = "Gradle Build Caches",
                     Path = @"C:\Users\Alex\.gradle\caches",
-                    SizeBytes = FromGiB(1.1),
+                    SizeBytes = FromGiB(0.8),
                     CategoryKey = "devtools",
                     Subtitle = "JVM dependency & artifact transform cache · 6,312 files",
                     SafetyLevel = CleanupSafetyLevel.Safe,
@@ -233,11 +233,47 @@ public static class DemoData
             ]
         };
 
+        ScanCategoryGroup gamingGroup = new()
+        {
+            Key = "gaming",
+            Title = "PC Gaming & Crash Dumps",
+            Description = "Duplicate Steam/Epic _CommonRedist installers (DirectX, VC++, PhysX) & Unreal/Unity crash dumps.",
+            AccentHex = "#10B981",
+            IconGlyph = "\uE7FC",
+            Items =
+            [
+                new ScanItem
+                {
+                    Id = "demo-game-redist",
+                    Title = "StarfieldHorizon · _CommonRedist",
+                    Path = @"D:\SteamLibrary\steamapps\common\StarfieldHorizon\_CommonRedist",
+                    SizeBytes = FromGiB(0.9),
+                    CategoryKey = "gaming",
+                    Subtitle = "Duplicate DirectX / VC++ 2022 / PhysX setup installers · 38 files",
+                    SafetyLevel = CleanupSafetyLevel.Safe,
+                    IsSelectedByDefault = true,
+                    LastModified = now.AddDays(-14)
+                },
+                new ScanItem
+                {
+                    Id = "demo-game-crashes",
+                    Title = "Unreal Engine Crash Report Dumps",
+                    Path = @"C:\Users\Alex\AppData\Local\StarfieldHorizon\Saved\Crashes",
+                    SizeBytes = FromGiB(0.4),
+                    CategoryKey = "gaming",
+                    Subtitle = "Game crash minidumps & engine logs · 24 files",
+                    SafetyLevel = CleanupSafetyLevel.Safe,
+                    IsSelectedByDefault = true,
+                    LastModified = now.AddDays(-3)
+                }
+            ]
+        };
+
         ScanCategoryGroup wslGroup = new()
         {
             Key = "wsl",
-            Title = "WSL2 Virtual Disks (Inspect Only)",
-            Description = "Read-only ext4.vhdx virtual disk footprint — never auto-deleted.",
+            Title = "WSL2 & Docker Virtual Disks (Guided Compactor)",
+            Description = "Sparse .vhdx virtual disks — compact unused blocks via VirtDisk.dll without deleting distros.",
             AccentHex = "#38BDF8",
             IconGlyph = "\uEDA2",
             Items =
@@ -249,11 +285,24 @@ public static class DemoData
                     Path = @"C:\Users\Alex\AppData\Local\Packages\CanonicalGroupLimited.Ubuntu24.04LTS\LocalState\ext4.vhdx",
                     SizeBytes = FromGiB(28.4),
                     CategoryKey = "wsl",
-                    Subtitle = "Read-only ext4.vhdx inspection · Compact via 'wsl --shutdown' & Optimize-VHD",
+                    Subtitle = "Sparse ext4.vhdx · Compact live unused blocks via Guided VHDX Compactor (VirtDisk.dll)",
                     SafetyLevel = CleanupSafetyLevel.ReadOnlyInsight,
                     IsSelectedByDefault = false,
-                    WarningBadge = "Read-only · WSL2 VHDX",
+                    WarningBadge = "Compactor Ready · VHDX",
                     LastModified = now.AddHours(-2)
+                },
+                new ScanItem
+                {
+                    Id = "demo-wsl-docker",
+                    Title = "Docker Engine Virtual Disk (docker_data.vhdx)",
+                    Path = @"C:\Users\Alex\AppData\Local\Docker\wsl\disk\docker_data.vhdx",
+                    SizeBytes = FromGiB(16.2),
+                    CategoryKey = "wsl",
+                    Subtitle = "Docker container layer store · Compact via Guided VHDX Compactor",
+                    SafetyLevel = CleanupSafetyLevel.ReadOnlyInsight,
+                    IsSelectedByDefault = false,
+                    WarningBadge = "Compactor Ready · VHDX",
+                    LastModified = now.AddHours(-6)
                 }
             ]
         };
@@ -261,9 +310,9 @@ public static class DemoData
         return new ScanReport
         {
             Section = ToolSection.SmartCare,
-            Groups = [devGroup, systemGroup, shaderGroup, wslGroup],
+            Groups = [devGroup, systemGroup, shaderGroup, gamingGroup, wslGroup],
             Duration = TimeSpan.FromSeconds(1.4),
-            ScannedLocations = 34,
+            ScannedLocations = 42,
             IsDemo = true
         };
     }
@@ -926,6 +975,245 @@ public static class DemoData
                 WorkingSetBytes = FromMiB(268),
                 TotalCpuTime = TimeSpan.FromMinutes(11.5),
                 Description = "Desktop Window Manager (DirectX)"
+            }
+        ]
+    };
+
+    public static ShieldPrivacyReport GetShieldPrivacyReport() => new()
+    {
+        IsDemo = true,
+        Duration = TimeSpan.FromSeconds(0.7),
+        BrowserPush = new BrowserPushScanReport
+        {
+            Grants =
+            [
+                new BrowserNotificationGrant
+                {
+                    Id = "demo-push-1",
+                    BrowserName = "Google Chrome",
+                    ProcessName = "chrome",
+                    Engine = BrowserEngineKind.Chromium,
+                    ProfileName = "Default",
+                    SourceFilePath = @"C:\Users\Alex\AppData\Local\Google\Chrome\User Data\Default\Preferences",
+                    RawPatternKey = "https://virus-detected-security-warning.xyz:443,*",
+                    Origin = "https://virus-detected-security-warning.xyz:443",
+                    RiskScore = 98,
+                    RiskLevel = BrowserPushRiskLevel.HighRiskScareware,
+                    RiskReasons = ["Scareware / fake security alert keyword ('virus-detected')", "High-abuse notification spam TLD ('.xyz')"]
+                },
+                new BrowserNotificationGrant
+                {
+                    Id = "demo-push-2",
+                    BrowserName = "Microsoft Edge",
+                    ProcessName = "msedge",
+                    Engine = BrowserEngineKind.Chromium,
+                    ProfileName = "Default",
+                    SourceFilePath = @"C:\Users\Alex\AppData\Local\Microsoft\Edge\User Data\Default\Preferences",
+                    RawPatternKey = "https://verify-human-captcha-alert.top:443,*",
+                    Origin = "https://verify-human-captcha-alert.top:443",
+                    RiskScore = 84,
+                    RiskLevel = BrowserPushRiskLevel.HighRiskScareware,
+                    RiskReasons = ["Push-trap / deceptive lure domain ('captcha')", "High-abuse notification spam TLD ('.top')"]
+                },
+                new BrowserNotificationGrant
+                {
+                    Id = "demo-push-3",
+                    BrowserName = "Mozilla Firefox",
+                    ProcessName = "firefox",
+                    Engine = BrowserEngineKind.Firefox,
+                    ProfileName = "8f21a9c0.default-release",
+                    SourceFilePath = @"C:\Users\Alex\AppData\Roaming\Mozilla\Firefox\Profiles\8f21a9c0.default-release\permissions.sqlite",
+                    RawPatternKey = "https://breaking-push-prize-claim.click",
+                    Origin = "https://breaking-push-prize-claim.click",
+                    RiskScore = 84,
+                    RiskLevel = BrowserPushRiskLevel.HighRiskScareware,
+                    RiskReasons = ["Push-trap / deceptive lure domain ('breaking-push')", "High-abuse notification spam TLD ('.click')"]
+                },
+                new BrowserNotificationGrant
+                {
+                    Id = "demo-push-4",
+                    BrowserName = "Brave",
+                    ProcessName = "brave",
+                    Engine = BrowserEngineKind.Chromium,
+                    ProfileName = "Profile 1",
+                    SourceFilePath = @"C:\Users\Alex\AppData\Local\BraveSoftware\Brave-Browser\User Data\Profile 1\Preferences",
+                    RawPatternKey = "http://198.51.100.74:80,*",
+                    Origin = "http://198.51.100.74:80",
+                    RiskScore = 85,
+                    RiskLevel = BrowserPushRiskLevel.HighRiskScareware,
+                    RiskReasons = ["Raw IP address notification sender", "Unencrypted HTTP notification grant"]
+                },
+                new BrowserNotificationGrant
+                {
+                    Id = "demo-push-5",
+                    BrowserName = "Google Chrome",
+                    ProcessName = "chrome",
+                    Engine = BrowserEngineKind.Chromium,
+                    ProfileName = "Default",
+                    SourceFilePath = @"C:\Users\Alex\AppData\Local\Google\Chrome\User Data\Default\Preferences",
+                    RawPatternKey = "https://calendar.google.com:443,*",
+                    Origin = "https://calendar.google.com:443",
+                    RiskScore = 0,
+                    RiskLevel = BrowserPushRiskLevel.Trusted,
+                    RiskReasons = ["Verified productivity / communication origin"]
+                },
+                new BrowserNotificationGrant
+                {
+                    Id = "demo-push-6",
+                    BrowserName = "Microsoft Edge",
+                    ProcessName = "msedge",
+                    Engine = BrowserEngineKind.Chromium,
+                    ProfileName = "Default",
+                    SourceFilePath = @"C:\Users\Alex\AppData\Local\Microsoft\Edge\User Data\Default\Preferences",
+                    RawPatternKey = "https://github.com:443,*",
+                    Origin = "https://github.com:443",
+                    RiskScore = 0,
+                    RiskLevel = BrowserPushRiskLevel.Trusted,
+                    RiskReasons = ["Verified productivity / communication origin"]
+                }
+            ],
+            PolicyFindings =
+            [
+                new BrowserPolicyFinding
+                {
+                    BrowserName = "Google Chrome",
+                    RegistryKeyPath = @"HKCU\Software\Policies\Google\Chrome\NotificationsAllowedForUrls",
+                    PolicyName = "NotificationsAllowedForUrls",
+                    PolicyValue = "https://push-relay-notify-9021.buzz",
+                    IsSuspiciousHijack = true,
+                    Explanation = "Forced policy locking notification permission for an external ad-relay domain."
+                }
+            ]
+        },
+        HygieneToggles =
+        [
+            new HygieneToggleState
+            {
+                Id = "start-recommendations",
+                Title = "Hide Start Menu Promotions & App Ads",
+                Description = @"Disables promoted app suggestions in Start (HKCU\...\Explorer\Advanced\Start_IrisRecommendations = 0).",
+                IsDeNagEnabled = true,
+                Targets = []
+            },
+            new HygieneToggleState
+            {
+                Id = "lockscreen-tips",
+                Title = "Silence Lock Screen Tips & Overlay Ads",
+                Description = @"Turns off promotional tips and overlays on the Windows lock screen.",
+                IsDeNagEnabled = true,
+                Targets = []
+            },
+            new HygieneToggleState
+            {
+                Id = "explorer-sync-ads",
+                Title = "Disable File Explorer Sync Banner Ads",
+                Description = @"Hides cloud subscription banners inside File Explorer (ShowSyncProviderNotifications = 0).",
+                IsDeNagEnabled = true,
+                Targets = []
+            },
+            new HygieneToggleState
+            {
+                Id = "finish-setup-nag",
+                Title = "Stop 'Finish Setting Up Your PC' Full-Screen Nag",
+                Description = @"Suppresses post-update full-screen service upsell reminders (ScoobeSystemSettingEnabled = 0).",
+                IsDeNagEnabled = false,
+                Targets = []
+            },
+            new HygieneToggleState
+            {
+                Id = "taskbar-widgets",
+                Title = "Hide Taskbar News & Widgets Feed",
+                Description = @"Removes the ad-supported news & Widgets feed from the taskbar (TaskbarDa = 0).",
+                IsDeNagEnabled = false,
+                Targets = []
+            }
+        ],
+        ContextMenuGhosts =
+        [
+            new ContextMenuGhostEntry
+            {
+                Id = "demo-ghost-1",
+                MenuLabel = "Extract with OldArchiveTool",
+                RegistrySubKeyPath = @"Software\Classes\*\shell\OldArchiveTool",
+                MissingBinaryPath = @"C:\Users\Alex\AppData\Local\OldArchiveTool\archiver64.exe",
+                HandlerKind = "Shell Command"
+            },
+            new ContextMenuGhostEntry
+            {
+                Id = "demo-ghost-2",
+                MenuLabel = "RemovedVideoConverterExt",
+                RegistrySubKeyPath = @"Software\Classes\*\shellex\ContextMenuHandlers\RemovedVideoConverterExt",
+                MissingBinaryPath = @"C:\Program Files\RemovedVideoConverter\ShellMenu64.dll",
+                HandlerKind = "COM ContextMenuHandler"
+            }
+        ],
+        SpaceGiants =
+        [
+            new SystemSpaceGiantEntry
+            {
+                Id = "demo-giant-old",
+                Title = "Previous Windows Installation (Windows.old)",
+                Path = @"C:\Windows.old",
+                SizeBytes = FromGiB(21.4),
+                Explanation = "Rollback backup from Windows 11 feature update (auto-expires after 10 days).",
+                SafeActionHint = "Remove via Windows Settings → System → Storage → Temporary files."
+            },
+            new SystemSpaceGiantEntry
+            {
+                Id = "demo-giant-hiber",
+                Title = "Windows Hibernation File (hiberfil.sys)",
+                Path = @"C:\hiberfil.sys",
+                SizeBytes = FromGiB(12.8),
+                Explanation = "Reserves 40% of 32 GB RAM for Hibernate & Fast Startup.",
+                SafeActionHint = "Toggle safely with 'powercfg /hibernate off' if unused.",
+                CanToggleHibernation = true
+            }
+        ]
+    };
+
+    public static DriverStoreReport GetDriverStoreDemoReport() => new()
+    {
+        IsProcessElevated = true,
+        Packages =
+        [
+            new DriverPackageEntry
+            {
+                PublishedInfName = "oem28.inf",
+                OriginalInfName = "nv_dispi.inf",
+                ProviderName = "NVIDIA",
+                ClassName = "Display adapters",
+                DriverDate = new DateTimeOffset(2026, 05, 14, 0, 0, 0, TimeSpan.Zero),
+                DriverVersion = "32.0.15.5585",
+                RepositoryFolderPath = @"C:\Windows\System32\DriverStore\FileRepository\nv_dispi.inf_amd64_31b8e901",
+                SizeBytes = FromGiB(1.15),
+                IsProtectedLatest = false,
+                ProtectionReason = "Superseded older driver package"
+            },
+            new DriverPackageEntry
+            {
+                PublishedInfName = "oem34.inf",
+                OriginalInfName = "nv_dispi.inf",
+                ProviderName = "NVIDIA",
+                ClassName = "Display adapters",
+                DriverDate = new DateTimeOffset(2026, 08, 22, 0, 0, 0, TimeSpan.Zero),
+                DriverVersion = "32.0.15.6094",
+                RepositoryFolderPath = @"C:\Windows\System32\DriverStore\FileRepository\nv_dispi.inf_amd64_74c19a20",
+                SizeBytes = FromGiB(1.18),
+                IsProtectedLatest = false,
+                ProtectionReason = "Superseded older driver package"
+            },
+            new DriverPackageEntry
+            {
+                PublishedInfName = "oem49.inf",
+                OriginalInfName = "nv_dispi.inf",
+                ProviderName = "NVIDIA",
+                ClassName = "Display adapters",
+                DriverDate = new DateTimeOffset(2026, 11, 19, 0, 0, 0, TimeSpan.Zero),
+                DriverVersion = "32.0.15.6614",
+                RepositoryFolderPath = @"C:\Windows\System32\DriverStore\FileRepository\nv_dispi.inf_amd64_f09e24c8",
+                SizeBytes = FromGiB(1.22),
+                IsProtectedLatest = true,
+                ProtectionReason = "Latest NVIDIA Display adapters driver — locked"
             }
         ]
     };
