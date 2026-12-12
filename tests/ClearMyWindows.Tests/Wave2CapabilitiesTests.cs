@@ -10,6 +10,7 @@ using ClearMyWindows.Core.Hygiene;
 using ClearMyWindows.Core.Integration;
 using ClearMyWindows.Core.Media;
 using ClearMyWindows.Core.Models;
+using ClearMyWindows.Core.Safety;
 using ClearMyWindows.Core.Scanners;
 using ClearMyWindows.Core.Utilities;
 
