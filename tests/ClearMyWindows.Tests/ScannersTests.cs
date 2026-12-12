@@ -39,18 +39,18 @@ public sealed class ScannersTests
             Path.Combine(paths.UserProfile, "Desktop")
         ]);
 
-        ScanCategoryGroup dupGroup = Assert.Single(report.Groups.Where(g => g.Key == "duplicates"));
+        ScanCategoryGroup dupGroup = Assert.Single(report.Groups, g => g.Key == "duplicates");
 
         // Must NOT include the file that differed in the middle (Stage 3 full SHA-256 catches Stage 2 collision)
         Assert.DoesNotContain(dupGroup.Items, i => i.Path == nearMissPath);
 
         // Oldest original must be unselected by default
-        ScanItem originalItem = Assert.Single(dupGroup.Items.Where(i => i.Path == origPath));
+        ScanItem originalItem = Assert.Single(dupGroup.Items, i => i.Path == origPath);
         Assert.False(originalItem.IsSelectedByDefault);
 
         // Newer exact copies must be selected by default
-        ScanItem copy1Item = Assert.Single(dupGroup.Items.Where(i => i.Path == copy1Path));
-        ScanItem copy2Item = Assert.Single(dupGroup.Items.Where(i => i.Path == copy2Path));
+        ScanItem copy1Item = Assert.Single(dupGroup.Items, i => i.Path == copy1Path);
+        ScanItem copy2Item = Assert.Single(dupGroup.Items, i => i.Path == copy2Path);
         Assert.True(copy1Item.IsSelectedByDefault);
         Assert.True(copy2Item.IsSelectedByDefault);
     }
@@ -83,11 +83,11 @@ public sealed class ScannersTests
 
         ScanReport report = await scanner.ScanAsync();
 
-        ScanCategoryGroup staleGroup = Assert.Single(report.Groups.Where(g => g.Key == "stale-downloads"));
+        ScanCategoryGroup staleGroup = Assert.Single(report.Groups, g => g.Key == "stale-downloads");
         Assert.Contains(staleGroup.Items, i => i.Path == staleFile);
         Assert.DoesNotContain(staleGroup.Items, i => i.Path == freshFile);
 
-        ScanCategoryGroup largeGroup = Assert.Single(report.Groups.Where(g => g.Key == "large-files"));
+        ScanCategoryGroup largeGroup = Assert.Single(report.Groups, g => g.Key == "large-files");
         Assert.Contains(largeGroup.Items, i => i.Path == largeFile && !i.IsSelectedByDefault);
     }
 
@@ -122,14 +122,14 @@ public sealed class ScannersTests
         ScanReport report = await scanner.ScanAsync();
 
         // Safe caches are selected by default
-        ScanCategoryGroup assistants = Assert.Single(report.Groups.Where(g => g.Key == "assistants"));
+        ScanCategoryGroup assistants = Assert.Single(report.Groups, g => g.Key == "assistants");
         Assert.All(assistants.Items, item => Assert.True(item.IsSelectedByDefault));
 
-        ScanCategoryGroup ides = Assert.Single(report.Groups.Where(g => g.Key == "ai-ides"));
+        ScanCategoryGroup ides = Assert.Single(report.Groups, g => g.Key == "ai-ides");
         Assert.All(ides.Items, item => Assert.True(item.IsSelectedByDefault));
 
         // Local LLM weights are opt-in (unchecked by default)
-        ScanCategoryGroup llmGroup = Assert.Single(report.Groups.Where(g => g.Key == "llm-models"));
+        ScanCategoryGroup llmGroup = Assert.Single(report.Groups, g => g.Key == "llm-models");
         Assert.Equal(2, llmGroup.Items.Count);
         Assert.All(llmGroup.Items, item =>
         {
@@ -138,9 +138,9 @@ public sealed class ScannersTests
         });
 
         // Worktrees are unchecked by default, and dirty worktree carries WarningDirtyWorktree
-        ScanCategoryGroup wtGroup = Assert.Single(report.Groups.Where(g => g.Key == "worktrees"));
-        ScanItem cleanItem = Assert.Single(wtGroup.Items.Where(i => i.Path == cleanWorktree));
-        ScanItem dirtyItem = Assert.Single(wtGroup.Items.Where(i => i.Path == dirtyWorktree));
+        ScanCategoryGroup wtGroup = Assert.Single(report.Groups, g => g.Key == "worktrees");
+        ScanItem cleanItem = Assert.Single(wtGroup.Items, i => i.Path == cleanWorktree);
+        ScanItem dirtyItem = Assert.Single(wtGroup.Items, i => i.Path == dirtyWorktree);
 
         Assert.False(cleanItem.IsSelectedByDefault);
         Assert.Equal(CleanupSafetyLevel.OptIn, cleanItem.SafetyLevel);
@@ -183,8 +183,8 @@ public sealed class ScannersTests
         Assert.Equal(20_000, root.SizeBytes);
         Assert.Equal(3, root.FileCount);
 
-        SpaceLensNode downloads = Assert.Single(root.Children.Where(c => c.Name == "Downloads"));
-        SpaceLensNode projects = Assert.Single(root.Children.Where(c => c.Name == "Projects"));
+        SpaceLensNode downloads = Assert.Single(root.Children, c => c.Name == "Downloads");
+        SpaceLensNode projects = Assert.Single(root.Children, c => c.Name == "Projects");
         Assert.Equal(10_000, downloads.SizeBytes);
         Assert.Equal(10_000, projects.SizeBytes);
         Assert.Equal(0.5, downloads.ProportionOfParent, precision: 3);
@@ -260,7 +260,7 @@ public sealed class ScannersTests
         Assert.Equal(15_000, report.TotalReclaimableBytes);
         Assert.Equal(32_768, report.TotalInspectOnlyBytes);
 
-        ScanCategoryGroup wslGroup = Assert.Single(report.Groups.Where(g => g.Key == "wsl"));
+        ScanCategoryGroup wslGroup = Assert.Single(report.Groups, g => g.Key == "wsl");
         ScanItem vhdxItem = Assert.Single(wslGroup.Items);
         Assert.True(vhdxItem.IsReadOnly);
         Assert.False(vhdxItem.IsSelectedByDefault);
