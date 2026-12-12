@@ -142,7 +142,7 @@ public sealed class ClutterScanner
             }
         }
 
-        // 4. Perceptual Similar Photos (64-bit dHash across Pictures)
+        // 4. Perceptual Similar Photos (64-bit dHash + 2D Laplacian sharpness across Pictures)
         PhotoSimilarityScanner photoScanner = new(_exclusions);
         string picturesDir = Path.Combine(_paths.UserProfile, "Pictures");
         List<string> photoRoots = customScanRoots?.ToList() ?? [picturesDir];
@@ -150,6 +150,12 @@ public sealed class ClutterScanner
             () => photoScanner.ScanDirectories(photoRoots, maxPhotos: 600, cancellationToken),
             cancellationToken);
         IReadOnlyList<ScanItem> similarPhotoItems = photoScanner.BuildScanItems(similarPhotoClusters);
+
+        IReadOnlyList<BlurryPhotoEntry> blurryEntries = await photoScanner.ScanBlurryPhotosAsync(
+            photoRoots,
+            maxPhotos: 600,
+            cancellationToken: cancellationToken);
+        IReadOnlyList<ScanItem> blurryPhotoItems = photoScanner.BuildBlurryScanItems(blurryEntries);
 
         List<ScanCategoryGroup> groups = [];
 
@@ -172,10 +178,23 @@ public sealed class ClutterScanner
             {
                 Key = "similar-photos",
                 Title = "Similar & Burst Photos (dHash)",
-                Description = "Perceptually near-identical photos (64-bit dHash) — highest-resolution shot kept unselected.",
+                Description = "Perceptually near-identical photos (64-bit dHash) — sharpest shot kept unselected as Best Shot.",
                 AccentHex = "#38BDF8",
                 IconGlyph = "\uEB9F",
                 Items = similarPhotoItems
+            });
+        }
+
+        if (blurryPhotoItems.Count > 0)
+        {
+            groups.Add(new ScanCategoryGroup
+            {
+                Key = "blurry-photos",
+                Title = "Blurry & Out-of-Focus Photos (Opt-In)",
+                Description = "Low 2D Laplacian focus variance photos — unchecked by default for visual review.",
+                AccentHex = "#F59E0B",
+                IconGlyph = "\uE722",
+                Items = blurryPhotoItems
             });
         }
 

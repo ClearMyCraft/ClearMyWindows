@@ -5,6 +5,7 @@ using ClearMyWindows.Core.Diagnostics;
 using ClearMyWindows.Core.History;
 using ClearMyWindows.Core.Hygiene;
 using ClearMyWindows.Core.Models;
+using ClearMyWindows.Core.Updater;
 using ClearMyWindows.Core.Utilities;
 
 namespace ClearMyWindows.App.ViewModels;
@@ -424,4 +425,37 @@ public sealed class TrendDeltaRowViewModel
     public string FormattedDelta => Delta.DeltaBytes >= 0
         ? $"+{ByteFormatter.Format(Delta.DeltaBytes)}"
         : $"-{ByteFormatter.Format(Math.Abs(Delta.DeltaBytes))}";
+}
+
+public sealed class WingetUpdateRowViewModel : ObservableObject
+{
+    private readonly Action _onSelectionChanged;
+    private bool _isSelected;
+
+    public WingetUpdateRowViewModel(WingetUpdateCandidate candidate, Action onSelectionChanged)
+    {
+        Candidate = candidate;
+        _onSelectionChanged = onSelectionChanged;
+        _isSelected = false;
+    }
+
+    public WingetUpdateCandidate Candidate { get; }
+    public string Name => Candidate.Name;
+    public string PackageId => Candidate.PackageId;
+    public string VersionTransition => $"{Candidate.CurrentVersion} → {Candidate.AvailableVersion}";
+    public string SourceBadge => Candidate.Source;
+    public string WhySafeLine => $"Why safe: {Candidate.SafetyReason}";
+    public string UpgradeCommand => Candidate.UpgradeCommand;
+
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set
+        {
+            if (SetProperty(ref _isSelected, value))
+            {
+                _onSelectionChanged();
+            }
+        }
+    }
 }

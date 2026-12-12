@@ -1,4 +1,5 @@
 using System.Windows.Media;
+using ClearMyWindows.Core.Localization;
 using ClearMyWindows.Core.Models;
 
 namespace ClearMyWindows.App.Themes;
@@ -164,8 +165,40 @@ public static class SectionThemeCatalog
     public static IReadOnlyList<SectionVisualDescriptor> PrimarySidebarSections =>
         AllSections.Where(s => s.Section != ToolSection.Assistant).ToList();
 
+    public static IReadOnlyList<SectionVisualDescriptor> GetLocalizedPrimarySidebarSections(AppLocalizer localizer) =>
+        AllSections
+            .Where(s => s.Section != ToolSection.Assistant)
+            .Select(s => LocalizeDescriptor(s, localizer))
+            .ToList();
+
     public static SectionVisualDescriptor Get(ToolSection section) =>
         AllSections.First(s => s.Section == section);
+
+    public static SectionVisualDescriptor GetLocalized(ToolSection section, AppLocalizer localizer) =>
+        LocalizeDescriptor(Get(section), localizer);
+
+    private static SectionVisualDescriptor LocalizeDescriptor(SectionVisualDescriptor baseDesc, AppLocalizer loc)
+    {
+        (string navKey, string titleKey, string subKey, string verbKey) = baseDesc.Section switch
+        {
+            ToolSection.SmartCare => ("Nav_SmartCare", "Hero_SmartCare_Title", "Hero_SmartCare_Subtitle", "Verb_Scan"),
+            ToolSection.AITools => ("Nav_AITools", "Hero_AITools_Title", "Hero_AITools_Subtitle", "Verb_Scan"),
+            ToolSection.ShieldPrivacy => ("Nav_ShieldPrivacy", "Hero_ShieldPrivacy_Title", "Hero_ShieldPrivacy_Subtitle", "Verb_Audit"),
+            ToolSection.Applications => ("Nav_Applications", "Hero_Applications_Title", "Hero_Applications_Subtitle", "Verb_Scan"),
+            ToolSection.SpaceLens => ("Nav_SpaceLens", "Hero_SpaceLens_Title", "Hero_SpaceLens_Subtitle", "Verb_MapDrive"),
+            ToolSection.MyClutter => ("Nav_MyClutter", "Hero_MyClutter_Title", "Hero_MyClutter_Subtitle", "Verb_Scan"),
+            ToolSection.Performance => ("Nav_Performance", "Hero_Performance_Title", "Hero_Performance_Subtitle", "Verb_Analyze"),
+            _ => ("Nav_SystemHistory", "Hero_Assistant_Title", "Hero_Assistant_Subtitle", "Verb_Refresh")
+        };
+
+        return baseDesc with
+        {
+            NavTitle = loc[navKey],
+            HeroTitle = loc[titleKey],
+            HeroSubtitle = loc[subKey],
+            ActionVerb = loc[verbKey]
+        };
+    }
 
     public static Color ColorFromHex(string hex) =>
         (Color)ColorConverter.ConvertFromString(hex);

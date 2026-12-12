@@ -192,6 +192,14 @@ public partial class MainShellControl : UserControl
         }
     }
 
+    private void OnCopyWingetRowCommandClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: WingetUpdateRowViewModel updateRow })
+        {
+            ViewModel?.CopyWingetCommand.Execute(updateRow);
+        }
+    }
+
     private void OnCompactVhdxButtonClick(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { DataContext: VhdxDiskRowViewModel vhdxRow })

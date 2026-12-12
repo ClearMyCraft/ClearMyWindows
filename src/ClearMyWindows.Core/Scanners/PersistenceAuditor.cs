@@ -1,7 +1,9 @@
 using System.Diagnostics;
+using System.Net;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Microsoft.Win32;
+using ClearMyWindows.Core.Hygiene;
 using ClearMyWindows.Core.Models;
 
 namespace ClearMyWindows.Core.Scanners;
@@ -9,7 +11,7 @@ namespace ClearMyWindows.Core.Scanners;
 public sealed record PersistenceFinding
 {
     public required string Id { get; init; }
-    public required string SourceKind { get; init; } // "Scheduled Task", "RunOnce", "Browser Policy"
+    public required string SourceKind { get; init; } // "Scheduled Task", "RunOnce", "Browser Policy", "Proxy / PAC", "IFEO Debugger"
     public required string Name { get; init; }
     public required string TargetCommand { get; init; }
     public required string LocationPath { get; init; }
@@ -18,17 +20,24 @@ public sealed record PersistenceFinding
 
 /// <summary>
 /// Read-only, transparent offline persistence auditor.
-/// Inspects RunOnce registry keys, non-Microsoft Scheduled Tasks launching from user-writable
-/// temp/AppData folders or script hosts, and forced Browser Policies — surfacing calm, explicit
-/// technical reasons for each flagged entry without auto-deleting or alarmist claims.
+/// Inspects RunOnce registry keys, WinINet Proxy / PAC (AutoConfigURL) hijacks under
+/// HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings, Image File Execution Options (IFEO)
+/// Debugger hijack keys, non-Microsoft Scheduled Tasks launching from user-writable temp/AppData folders
+/// or script hosts, and forced Browser Policies — surfacing calm, explicit technical reasons for each
+/// flagged entry without auto-deleting or alarmist claims.
 /// </summary>
 public sealed class PersistenceAuditor
 {
+    public const string InternetSettingsSubKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Internet Settings";
+    public const string IfeoSubKeyPath = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options";
+    public const string IfeoWow64SubKeyPath = @"SOFTWARE\WOW6432Node\Microsoft\Windows NT\CurrentVersion\Image File Execution Options";
+
     private static readonly string[] ScriptEngineTokens =
     [
         "powershell",
         "pwsh",
         "cmd.exe /c",
+        "cmd /c",
         "wscript",
         "cscript",
         "mshta",
@@ -44,15 +53,41 @@ public sealed class PersistenceAuditor
         @"\Windows\Temp\"
     ];
 
+    private readonly IUserRegistryBackend? _hkcuOverride;
+    private readonly IUserRegistryBackend? _hklmOverride;
+
+    public PersistenceAuditor(
+        IUserRegistryBackend? hkcuBackendOverride = null,
+        IUserRegistryBackend? hklmBackendOverride = null)
+    {
+        _hkcuOverride = hkcuBackendOverride;
+        _hklmOverride = hklmBackendOverride;
+    }
+
     public async Task<IReadOnlyList<PersistenceFinding>> AuditAsync(
         IReadOnlyList<BrowserPolicyFinding>? browserPolicies = null,
         CancellationToken cancellationToken = default)
     {
         List<PersistenceFinding> findings = [];
 
-        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && OperatingSystem.IsWindows())
+        if (_hkcuOverride is not null || _hklmOverride is not null)
+        {
+            if (_hkcuOverride is not null)
+            {
+                findings.AddRange(AuditInternetSettings(_hkcuOverride));
+                findings.AddRange(AuditImageFileExecutionOptions(_hkcuOverride, "HKCU"));
+            }
+
+            if (_hklmOverride is not null)
+            {
+                findings.AddRange(AuditImageFileExecutionOptions(_hklmOverride, "HKLM"));
+            }
+        }
+        else if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && OperatingSystem.IsWindows())
         {
             AuditRunOnceWindows(findings);
+            findings.AddRange(AuditInternetSettings(new WindowsHkcuRegistryBackend()));
+            AuditIfeoWindows(findings);
             string csv = await QueryScheduledTasksCsvWindowsAsync(cancellationToken);
             findings.AddRange(ParseScheduledTasksCsv(csv));
         }
@@ -76,6 +111,146 @@ public sealed class PersistenceAuditor
         }
 
         return findings;
+    }
+
+    /// <summary>
+    /// Audits HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings for active
+    /// ProxyServer overrides (when ProxyEnable != 0) and AutoConfigURL (PAC script) redirections.
+    /// </summary>
+    public static IReadOnlyList<PersistenceFinding> AuditInternetSettings(IUserRegistryBackend hkcu)
+    {
+        List<PersistenceFinding> findings = [];
+
+        string? autoConfigUrl = hkcu.GetString(InternetSettingsSubKeyPath, "AutoConfigURL")?.Trim();
+        if (!string.IsNullOrWhiteSpace(autoConfigUrl))
+        {
+            findings.Add(new PersistenceFinding
+            {
+                Id = "persist-proxy:autoconfigurl",
+                SourceKind = "Proxy / PAC",
+                Name = "WinINet AutoConfigURL (PAC)",
+                TargetCommand = autoConfigUrl,
+                LocationPath = $@"HKCU\{InternetSettingsSubKeyPath}\AutoConfigURL",
+                FlagReason = EvaluateAutoConfigUrlReason(autoConfigUrl)
+            });
+        }
+
+        int proxyEnable = hkcu.GetDword(InternetSettingsSubKeyPath, "ProxyEnable") ?? 0;
+        string? proxyServer = hkcu.GetString(InternetSettingsSubKeyPath, "ProxyServer")?.Trim();
+        if (proxyEnable != 0 && !string.IsNullOrWhiteSpace(proxyServer))
+        {
+            findings.Add(new PersistenceFinding
+            {
+                Id = "persist-proxy:proxyserver",
+                SourceKind = "Proxy / PAC",
+                Name = "WinINet Manual ProxyServer",
+                TargetCommand = proxyServer,
+                LocationPath = $@"HKCU\{InternetSettingsSubKeyPath}\ProxyServer",
+                FlagReason = EvaluateProxyServerReason(proxyServer)
+            });
+        }
+
+        return findings;
+    }
+
+    /// <summary>
+    /// Audits Image File Execution Options (IFEO) subkeys for active <c>Debugger</c> execution redirections.
+    /// </summary>
+    public static IReadOnlyList<PersistenceFinding> AuditImageFileExecutionOptions(
+        IUserRegistryBackend registry,
+        string hiveLabel = "HKLM")
+    {
+        List<PersistenceFinding> findings = [];
+        string[] roots = [IfeoSubKeyPath, IfeoWow64SubKeyPath];
+        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+
+        foreach (string root in roots)
+        {
+            foreach (string exeName in registry.GetSubKeyNames(root))
+            {
+                if (string.IsNullOrWhiteSpace(exeName))
+                {
+                    continue;
+                }
+
+                string targetSubKey = $@"{root}\{exeName}";
+                string? debuggerCmd = registry.GetString(targetSubKey, "Debugger")?.Trim();
+                if (string.IsNullOrWhiteSpace(debuggerCmd))
+                {
+                    continue;
+                }
+
+                string dedupeKey = $"{hiveLabel}:{root}:{exeName}";
+                if (!seen.Add(dedupeKey))
+                {
+                    continue;
+                }
+
+                findings.Add(new PersistenceFinding
+                {
+                    Id = $"persist-ifeo:{hiveLabel}:{exeName}",
+                    SourceKind = "IFEO Debugger",
+                    Name = $"IFEO · {exeName}",
+                    TargetCommand = debuggerCmd,
+                    LocationPath = $@"{hiveLabel}\{targetSubKey}\Debugger",
+                    FlagReason = EvaluateIfeoDebuggerReason(exeName, debuggerCmd)
+                });
+            }
+        }
+
+        return findings;
+    }
+
+    public static string EvaluateAutoConfigUrlReason(string autoConfigUrl)
+    {
+        string trimmed = autoConfigUrl.Trim();
+        if (trimmed.StartsWith("file:", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.StartsWith("javascript:", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Active Proxy Auto-Config (AutoConfigURL) points to a local file or inline script URI — high-risk browser traffic hijack indicator unless intentionally configured.";
+        }
+
+        if (Uri.TryCreate(trimmed, UriKind.Absolute, out Uri? uri))
+        {
+            bool isRawIp = IPAddress.TryParse(uri.Host, out _);
+            bool isInsecureHttp = uri.Scheme.Equals("http", StringComparison.OrdinalIgnoreCase);
+            if (isRawIp || isInsecureHttp)
+            {
+                return "Active Proxy Auto-Config (AutoConfigURL) routes system & browser traffic via an unencrypted HTTP or raw-IP PAC script — verify this matches your network settings.";
+            }
+        }
+
+        return "Active Proxy Auto-Config (AutoConfigURL) script redirects Windows & browser network routing — confirm this was configured by you or your organization.";
+    }
+
+    public static string EvaluateProxyServerReason(string proxyServer)
+    {
+        if (proxyServer.Contains("127.0.0.1", StringComparison.OrdinalIgnoreCase) ||
+            proxyServer.Contains("localhost", StringComparison.OrdinalIgnoreCase))
+        {
+            return "System manual proxy (ProxyEnable = 1) routes HTTP/HTTPS traffic through a local loopback port (127.0.0.1 / localhost) — verify whether a local VPN or debugging proxy is expected.";
+        }
+
+        return "System manual proxy (ProxyEnable = 1) actively routes Windows & browser traffic through an explicit proxy server — confirm this proxy endpoint is intentional.";
+    }
+
+    public static string EvaluateIfeoDebuggerReason(string targetExecutableName, string debuggerCommand)
+    {
+        string? cmdRisk = EvaluatePersistenceCommandReason(debuggerCommand);
+        if (cmdRisk is not null)
+        {
+            return $"IFEO Debugger hijack intercepts launches of '{targetExecutableName}' and redirects execution: {cmdRisk}";
+        }
+
+        if (debuggerCommand.Contains("systray.exe", StringComparison.OrdinalIgnoreCase) ||
+            debuggerCommand.Contains("rundll32", StringComparison.OrdinalIgnoreCase) ||
+            debuggerCommand.Contains("cmd.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            return $"IFEO Debugger hijack blocks or redirects '{targetExecutableName}' to a stub/shell command instead of the real application.";
+        }
+
+        return $"IFEO Debugger override intercepts every launch of '{targetExecutableName}' and executes the configured replacement binary instead.";
     }
 
     public static IReadOnlyList<PersistenceFinding> ParseScheduledTasksCsv(string? csvText)
@@ -222,6 +397,66 @@ public sealed class PersistenceAuditor
                         TargetCommand = cmd,
                         LocationPath = $@"{label}\Software\Microsoft\Windows\CurrentVersion\RunOnce",
                         FlagReason = reason
+                    });
+                }
+            }
+            catch
+            {
+            }
+        }
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static void AuditIfeoWindows(List<PersistenceFinding> output)
+    {
+        (RegistryHive Hive, RegistryView View, string Label)[] targets =
+        [
+            (RegistryHive.LocalMachine, RegistryView.Registry64, "HKLM"),
+            (RegistryHive.LocalMachine, RegistryView.Registry32, "HKLM (WOW64)"),
+            (RegistryHive.CurrentUser, RegistryView.Registry64, "HKCU")
+        ];
+
+        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+
+        foreach ((RegistryHive hive, RegistryView view, string label) in targets)
+        {
+            try
+            {
+                using RegistryKey baseKey = RegistryKey.OpenBaseKey(hive, view);
+                using RegistryKey? ifeoRoot = baseKey.OpenSubKey(IfeoSubKeyPath, writable: false);
+                if (ifeoRoot is null)
+                {
+                    continue;
+                }
+
+                foreach (string exeName in ifeoRoot.GetSubKeyNames())
+                {
+                    if (string.IsNullOrWhiteSpace(exeName))
+                    {
+                        continue;
+                    }
+
+                    using RegistryKey? exeKey = ifeoRoot.OpenSubKey(exeName, writable: false);
+                    string? debuggerCmd = exeKey?.GetValue("Debugger")?.ToString()?.Trim();
+                    if (string.IsNullOrWhiteSpace(debuggerCmd))
+                    {
+                        continue;
+                    }
+
+                    string dedupeKey = $"{exeName}|{debuggerCmd}";
+                    if (!seen.Add(dedupeKey))
+                    {
+                        continue;
+                    }
+
+                    output.Add(new PersistenceFinding
+                    {
+                        Id = $"persist-ifeo:{label}:{exeName}",
+                        SourceKind = "IFEO Debugger",
+                        Name = $"IFEO · {exeName}",
+                        TargetCommand = debuggerCmd,
+                        LocationPath = $@"{label}\{IfeoSubKeyPath}\{exeName}\Debugger",
+                        FlagReason = EvaluateIfeoDebuggerReason(exeName, debuggerCmd)
                     });
                 }
             }

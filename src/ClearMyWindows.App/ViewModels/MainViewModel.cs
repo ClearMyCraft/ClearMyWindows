@@ -12,11 +12,13 @@ using ClearMyWindows.Core.Diagnostics;
 using ClearMyWindows.Core.History;
 using ClearMyWindows.Core.Hygiene;
 using ClearMyWindows.Core.Integration;
+using ClearMyWindows.Core.Localization;
 using ClearMyWindows.Core.Media;
 using ClearMyWindows.Core.Models;
 using ClearMyWindows.Core.Privacy;
 using ClearMyWindows.Core.Safety;
 using ClearMyWindows.Core.Scanners;
+using ClearMyWindows.Core.Updater;
 using ClearMyWindows.Core.Utilities;
 using ClearMyWindows.Core.VirtualDisks;
 
@@ -47,6 +49,8 @@ public sealed class MainViewModel : ObservableObject
     private readonly SystemDataExplainer _systemExplainer;
     private readonly TaskSchedulerManager _schedulerManager;
     private readonly ExplorerIntegrationManager _explorerIntegration;
+    private readonly UninstallLeftoverSnapshotTracker _leftoverSnapshotTracker;
+    private readonly WingetUpdaterManager _wingetUpdater;
     private readonly MediaSqueezer _mediaSqueezer;
     private readonly VhdxCompactor _vhdxCompactor;
     private readonly DriverStoreScanner _driverStoreScanner;
@@ -86,6 +90,10 @@ public sealed class MainViewModel : ObservableObject
     private string _scheduleButtonLabel = "Schedule: Off";
     private bool _isExplorerMenuEnabled;
     private bool _hasDriftedDebloatRules;
+    private bool _isWingetOptInEnabled;
+    private bool _isAppsUpdaterTabSelected;
+    private bool _isWingetBusy;
+    private string _wingetStatusLine = string.Empty;
 
     public MainViewModel(bool isDemoMode = false)
     {
@@ -117,15 +125,23 @@ public sealed class MainViewModel : ObservableObject
             paths: _paths,
             settingsFilePath: isDemoMode ? Path.Combine(Path.GetTempPath(), $"ClearMyWindows_DemoSched_{Environment.ProcessId}.json") : null);
         _explorerIntegration = new ExplorerIntegrationManager();
+        _leftoverSnapshotTracker = new UninstallLeftoverSnapshotTracker(
+            paths: _paths,
+            snapshotFilePath: isDemoMode ? Path.Combine(Path.GetTempPath(), $"ClearMyWindows_DemoUninstallSnap_{Environment.ProcessId}.json") : null,
+            exclusions: _exclusionStore);
+        _wingetUpdater = new WingetUpdaterManager(
+            paths: _paths,
+            settingsFilePath: isDemoMode ? Path.Combine(Path.GetTempPath(), $"ClearMyWindows_DemoWinget_{Environment.ProcessId}.json") : null);
         _vhdxCompactor = new VhdxCompactor(_paths, _exclusionStore);
         _driverStoreScanner = new DriverStoreScanner(_paths);
         _cleaner = new RecycleBinCleaner(_exclusionStore, isDemoMode);
         _privacyScrubber = new PrivacyScrubber(_cleaner);
         _mediaSqueezer = new MediaSqueezer(_cleaner);
         _isExplorerMenuEnabled = !isDemoMode && _explorerIntegration.IsEnabled();
+        _isWingetOptInEnabled = _wingetUpdater.IsOptInEnabled;
+        _wingetStatusLine = AppLocalizer.Instance["Updater_OfflineHint"];
+        AppLocalizer.Instance.LanguageChanged += OnLanguageChanged;
         UpdateScheduleLabelFromSettings(_schedulerManager.LoadSettings());
-
-        SidebarItems = SectionThemeCatalog.PrimarySidebarSections;
 
         SelectSectionCommand = new RelayCommand(param =>
         {
@@ -197,6 +213,11 @@ public sealed class MainViewModel : ObservableObject
             }
         });
         CyclePreviewScheduleCommand = new RelayCommand(ExecuteCyclePreviewSchedule);
+        ShowInstalledAppsTabCommand = new RelayCommand(() => IsAppsUpdaterTabSelected = false);
+        ShowAppUpdatesTabCommand = new RelayCommand(() => IsAppsUpdaterTabSelected = true);
+        CheckWingetUpdatesCommand = new RelayCommand(() => _ = ExecuteCheckWingetUpdatesAsync(), () => CanCheckWingetUpdates);
+        UpgradeSelectedWingetCommand = new RelayCommand(() => _ = ExecuteUpgradeSelectedWingetAsync(), () => CanUpgradeSelectedWinget);
+        CopyWingetCommand = new RelayCommand(param => ExecuteCopyWingetCommand(param));
 
         RefreshSystemHealthPill();
     }
@@ -204,8 +225,10 @@ public sealed class MainViewModel : ObservableObject
     public event Action<SectionVisualDescriptor>? SectionThemeChanged;
 
     public bool IsDemoMode { get; }
+    public AppLocalizer Localizer => AppLocalizer.Instance;
     public ExclusionStore ExclusionStore => _exclusionStore;
-    public IReadOnlyList<SectionVisualDescriptor> SidebarItems { get; }
+    public IReadOnlyList<SectionVisualDescriptor> SidebarItems =>
+        SectionThemeCatalog.GetLocalizedPrimarySidebarSections(Localizer);
 
     public ObservableCollection<BentoCardViewModel> BentoCards { get; } = [];
     public ObservableCollection<SelectableScanItemViewModel> FilteredChecklistItems { get; } = [];
@@ -223,6 +246,7 @@ public sealed class MainViewModel : ObservableObject
     public ObservableCollection<KnownBugRowViewModel> KnownStorageBugRows { get; } = [];
     public ObservableCollection<CleanupHistoryRowViewModel> CleanupHistoryRows { get; } = [];
     public ObservableCollection<TrendDeltaRowViewModel> TrendDeltaRows { get; } = [];
+    public ObservableCollection<WingetUpdateRowViewModel> WingetUpdateRows { get; } = [];
 
     public RelayCommand SelectSectionCommand { get; }
     public RelayCommand StartScanCommand { get; }
@@ -250,6 +274,11 @@ public sealed class MainViewModel : ObservableObject
     public RelayCommand ExportHistoryLogCommand { get; }
     public RelayCommand OpenRecycleBinFolderCommand { get; }
     public RelayCommand CyclePreviewScheduleCommand { get; }
+    public RelayCommand ShowInstalledAppsTabCommand { get; }
+    public RelayCommand ShowAppUpdatesTabCommand { get; }
+    public RelayCommand CheckWingetUpdatesCommand { get; }
+    public RelayCommand UpgradeSelectedWingetCommand { get; }
+    public RelayCommand CopyWingetCommand { get; }
 
     public ToolSection CurrentSection
     {
@@ -269,7 +298,7 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
-    public SectionVisualDescriptor CurrentDescriptor => SectionThemeCatalog.Get(_currentSection);
+    public SectionVisualDescriptor CurrentDescriptor => SectionThemeCatalog.GetLocalized(_currentSection, Localizer);
     public bool IsSmartCareHeroLogoVisible => _currentSection == ToolSection.SmartCare;
     public bool IsAssistantSelected => _currentSection == ToolSection.Assistant;
 
@@ -452,6 +481,59 @@ public sealed class MainViewModel : ObservableObject
 
     public bool HasKnownStorageBugs => KnownStorageBugRows.Count > 0;
 
+    public bool IsAppsInstalledTabVisible => !_isAppsUpdaterTabSelected;
+
+    public bool IsAppsUpdaterTabSelected
+    {
+        get => _isAppsUpdaterTabSelected;
+        set
+        {
+            if (SetProperty(ref _isAppsUpdaterTabSelected, value))
+            {
+                OnPropertyChanged(nameof(IsAppsInstalledTabVisible));
+            }
+        }
+    }
+
+    public bool IsWingetOptInEnabled
+    {
+        get => _isWingetOptInEnabled;
+        set
+        {
+            if (SetProperty(ref _isWingetOptInEnabled, value))
+            {
+                _wingetUpdater.SetOptInEnabled(value);
+                WingetStatusLine = value
+                    ? "Opt-in enabled. Click 'Check Without Installing' to preview available updates via winget."
+                    : Localizer["Updater_OfflineHint"];
+                RefreshWingetCommandStates();
+            }
+        }
+    }
+
+    public bool IsWingetBusy
+    {
+        get => _isWingetBusy;
+        private set
+        {
+            if (SetProperty(ref _isWingetBusy, value))
+            {
+                RefreshWingetCommandStates();
+            }
+        }
+    }
+
+    public string WingetStatusLine
+    {
+        get => _wingetStatusLine;
+        private set => SetProperty(ref _wingetStatusLine, value);
+    }
+
+    public bool CanCheckWingetUpdates => _isWingetOptInEnabled && !_isWingetBusy;
+
+    public bool CanUpgradeSelectedWinget =>
+        _isWingetOptInEnabled && !_isWingetBusy && WingetUpdateRows.Any(r => r.IsSelected);
+
     public bool IsExplorerMenuEnabled
     {
         get => _isExplorerMenuEnabled;
@@ -481,7 +563,19 @@ public sealed class MainViewModel : ObservableObject
 
         CpuPillText = $"CPU {snap.CpuLoadPercent:0}%";
         RamPillText = $"RAM {ByteFormatter.Format(snap.UsedMemoryBytes)} / {ByteFormatter.Format(snap.TotalMemoryBytes)}";
-        DiskPillText = $"{snap.SystemDriveName} {ByteFormatter.Format(snap.FreeDiskBytes)} free";
+        DiskPillText = $"{snap.SystemDriveName} {ByteFormatter.Format(snap.FreeDiskBytes)} {Localizer["Header_FreeSuffix"]}";
+    }
+
+    private void OnLanguageChanged(string _)
+    {
+        OnPropertyChanged(nameof(SidebarItems));
+        OnPropertyChanged(nameof(CurrentDescriptor));
+        if (!_isWingetOptInEnabled)
+        {
+            WingetStatusLine = Localizer["Updater_OfflineHint"];
+        }
+        RefreshSystemHealthPill();
+        RecalculateSelectionSummary();
     }
 
     public void SwitchSection(ToolSection targetSection)
@@ -822,12 +916,27 @@ public sealed class MainViewModel : ObservableObject
         _allInstalledApps.Clear();
         BentoCards.Clear();
 
+        Dictionary<string, NewlyUninstalledLeftoverFinding> recentDiffByPath = new(StringComparer.OrdinalIgnoreCase);
+        if (!IsDemoMode)
+        {
+            UninstallSnapshotDiffResult diff = _leftoverSnapshotTracker.CompareAndUpdateSnapshot(report.InstalledApps);
+            foreach (NewlyUninstalledLeftoverFinding finding in diff.NewlyUninstalledLeftovers)
+            {
+                recentDiffByPath[finding.FullPath] = finding;
+            }
+        }
+
+        HashSet<string> addedOrphanPaths = new(StringComparer.OrdinalIgnoreCase);
+
         foreach (OrphanedAppDataItem orphan in report.OrphanedLeftovers)
         {
             if (_exclusionStore.IsExcluded(orphan.FullPath))
             {
                 continue;
             }
+
+            addedOrphanPaths.Add(orphan.FullPath);
+            bool isNewlyUninstalled = recentDiffByPath.TryGetValue(orphan.FullPath, out NewlyUninstalledLeftoverFinding? diffInfo);
 
             ScanItem orphanItem = new()
             {
@@ -836,13 +945,42 @@ public sealed class MainViewModel : ObservableObject
                 Path = orphan.FullPath,
                 SizeBytes = orphan.SizeBytes,
                 CategoryKey = "orphans",
-                Subtitle = $"No matching installed Win32 app or running process · AppData\\{orphan.Scope}",
+                Subtitle = isNewlyUninstalled && diffInfo is not null
+                    ? $"Left behind after uninstalling '{diffInfo.UninstalledDisplayName}' · AppData\\{orphan.Scope}"
+                    : $"No matching installed Win32 app or running process · AppData\\{orphan.Scope}",
                 SafetyLevel = CleanupSafetyLevel.Safe,
                 IsSelectedByDefault = true,
-                WarningBadge = $"Orphaned · {orphan.Scope}",
+                WarningBadge = isNewlyUninstalled ? $"Recently Uninstalled · {orphan.Scope}" : $"Orphaned · {orphan.Scope}",
+                SafetyReason = isNewlyUninstalled && diffInfo is not null
+                    ? diffInfo.SafetyReason
+                    : "Orphaned AppData directory with no matching installed Win32 app or active process — moves safely to Recycle Bin.",
                 LastModified = orphan.LastModified
             };
             _allCurrentChecklistItems.Add(new SelectableScanItemViewModel(orphanItem, RecalculateSelectionSummary));
+        }
+
+        foreach (NewlyUninstalledLeftoverFinding extraDiff in recentDiffByPath.Values)
+        {
+            if (addedOrphanPaths.Contains(extraDiff.FullPath) || _exclusionStore.IsExcluded(extraDiff.FullPath))
+            {
+                continue;
+            }
+
+            ScanItem diffItem = new()
+            {
+                Id = $"orphan-diff-{extraDiff.Scope}-{extraDiff.FolderName}",
+                Title = $"{extraDiff.FolderName} (Leftover from {extraDiff.UninstalledDisplayName})",
+                Path = extraDiff.FullPath,
+                SizeBytes = extraDiff.SizeBytes,
+                CategoryKey = "orphans",
+                Subtitle = $"Newly uninstalled since last snapshot · AppData\\{extraDiff.Scope}",
+                SafetyLevel = CleanupSafetyLevel.Safe,
+                IsSelectedByDefault = true,
+                WarningBadge = $"Recently Uninstalled · {extraDiff.Scope}",
+                SafetyReason = extraDiff.SafetyReason,
+                LastModified = extraDiff.LastModified
+            };
+            _allCurrentChecklistItems.Add(new SelectableScanItemViewModel(diffItem, RecalculateSelectionSummary));
         }
 
         foreach (InstalledAppInfo app in report.InstalledApps)
@@ -850,12 +988,26 @@ public sealed class MainViewModel : ObservableObject
             _allInstalledApps.Add(new InstalledAppRowViewModel(app));
         }
 
-        AddStaticBentoCard("orphans", "Orphaned AppData Leftovers", ByteFormatter.Format(report.TotalOrphanedBytes),
-            $"{_allCurrentChecklistItems.Count} leftover folders", "\uE74D", "#06B6D4");
-        AddStaticBentoCard("installed", "Installed Win32 Software", ByteFormatter.Format(report.TotalInstalledBytes),
-            $"{report.InstalledApps.Count} registered apps", "\uE71D", "#38BDF8");
+        if (IsDemoMode && WingetUpdateRows.Count == 0)
+        {
+            foreach (WingetUpdateCandidate demoCandidate in DemoData.GetWingetDemoCandidates())
+            {
+                WingetUpdateRows.Add(new WingetUpdateRowViewModel(demoCandidate, RefreshWingetCommandStates));
+            }
+            WingetStatusLine = $"Demo Preview ({WingetUpdaterManager.NetworkBoundaryBadge}): {WingetUpdateRows.Count} synthetic update(s) shown without touching the network.";
+        }
 
-        (string num, string unit) = ByteFormatter.SplitParts(report.TotalOrphanedBytes);
+        long totalOrphanBytes = _allCurrentChecklistItems.Sum(i => i.SizeBytes);
+
+        AddStaticBentoCard("orphans", Localizer["Apps_OrphanedHeader"], ByteFormatter.Format(totalOrphanBytes),
+            $"{_allCurrentChecklistItems.Count} leftover folders", "\uE74D", "#06B6D4");
+        AddStaticBentoCard("installed", Localizer["Apps_TabInstalled"], ByteFormatter.Format(report.TotalInstalledBytes),
+            $"{report.InstalledApps.Count} registered apps", "\uE71D", "#38BDF8");
+        AddStaticBentoCard("updates", Localizer["Apps_TabUpdates"],
+            WingetUpdateRows.Count > 0 ? $"{WingetUpdateRows.Count} available" : (_isWingetOptInEnabled ? "Opt-In Ready" : "Offline · Off"),
+            WingetUpdaterManager.NetworkBoundaryBadge, "\uE895", "#818CF8");
+
+        (string num, string unit) = ByteFormatter.SplitParts(totalOrphanBytes);
         HeadlineNumber = num;
         HeadlineUnit = unit;
         HeadlineSuffix = "of orphaned AppData leftovers";
@@ -863,6 +1015,7 @@ public sealed class MainViewModel : ObservableObject
 
         ApplyActiveFilters();
         RecalculateSelectionSummary();
+        RefreshWingetCommandStates();
         CurrentStage = SectionViewStage.Results;
     }
 
@@ -1492,8 +1645,25 @@ public sealed class MainViewModel : ObservableObject
 
     private void ToggleCategoryFilter(string? key)
     {
-        if (string.IsNullOrWhiteSpace(key) ||
-            _currentSection is ToolSection.SpaceLens or ToolSection.Performance or ToolSection.Assistant or ToolSection.Applications or ToolSection.ShieldPrivacy)
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            return;
+        }
+
+        if (_currentSection == ToolSection.Applications)
+        {
+            if (string.Equals(key, "updates", StringComparison.OrdinalIgnoreCase))
+            {
+                IsAppsUpdaterTabSelected = true;
+            }
+            else if (string.Equals(key, "installed", StringComparison.OrdinalIgnoreCase))
+            {
+                IsAppsUpdaterTabSelected = false;
+            }
+            return;
+        }
+
+        if (_currentSection is ToolSection.SpaceLens or ToolSection.Performance or ToolSection.Assistant or ToolSection.ShieldPrivacy)
         {
             return;
         }
@@ -1601,14 +1771,14 @@ public sealed class MainViewModel : ObservableObject
 
         if (selected.Count == 0)
         {
-            SelectedSummaryText = "0 B selected · Check items above to clean";
-            CleanButtonText = "Clean";
+            SelectedSummaryText = Localizer["Summary_ZeroSelected"];
+            CleanButtonText = Localizer["Btn_Clean"];
         }
         else
         {
             string formatted = ByteFormatter.Format(selectedBytes);
             SelectedSummaryText = $"{formatted} selected ({selected.Count} items) · {modeNote}";
-            CleanButtonText = $"Clean {formatted}";
+            CleanButtonText = $"{Localizer["Btn_Clean"]} {formatted}";
         }
 
         OnPropertyChanged(nameof(CanExecuteClean));
@@ -1653,6 +1823,123 @@ public sealed class MainViewModel : ObservableObject
         string binSuffix = result.UsedRecycleBin ? "to the Windows Recycle Bin" : "permanently";
         string lockedNote = result.SkippedLockedCount > 0 ? $" ({result.SkippedLockedCount} active/locked items skipped)" : string.Empty;
         StatusBannerText = $"Reclaimed {ByteFormatter.Format(result.ReclaimedBytes)} ({result.DeletedCount} items moved {binSuffix}){lockedNote}.";
+    }
+
+    private void RefreshWingetCommandStates()
+    {
+        OnPropertyChanged(nameof(CanCheckWingetUpdates));
+        OnPropertyChanged(nameof(CanUpgradeSelectedWinget));
+        CheckWingetUpdatesCommand.RaiseCanExecuteChanged();
+        UpgradeSelectedWingetCommand.RaiseCanExecuteChanged();
+    }
+
+    private async Task ExecuteCheckWingetUpdatesAsync()
+    {
+        if (!_isWingetOptInEnabled)
+        {
+            StatusBannerText = "Enable 'Opt-In App Updater' first — network access is strictly disabled by default.";
+            return;
+        }
+
+        IsWingetBusy = true;
+        WingetStatusLine = $"Running '{WingetUpdaterManager.CheckPreviewCommandText}'…";
+        try
+        {
+            WingetCheckResult res = await _wingetUpdater.CheckWithoutInstallingAsync(
+                isDemoMode: IsDemoMode,
+                demoCandidatesProvider: DemoData.GetWingetDemoCandidates);
+
+            WingetUpdateRows.Clear();
+            foreach (WingetUpdateCandidate candidate in res.Candidates)
+            {
+                WingetUpdateRows.Add(new WingetUpdateRowViewModel(candidate, RefreshWingetCommandStates));
+            }
+
+            WingetStatusLine = res.Message;
+            StatusBannerText = res.Message;
+        }
+        catch (Exception ex)
+        {
+            WingetStatusLine = $"winget preview error: {ex.Message}";
+            StatusBannerText = WingetStatusLine;
+        }
+        finally
+        {
+            IsWingetBusy = false;
+        }
+    }
+
+    private async Task ExecuteUpgradeSelectedWingetAsync()
+    {
+        if (!_isWingetOptInEnabled)
+        {
+            StatusBannerText = "Enable 'Opt-In App Updater' first before running winget upgrades.";
+            return;
+        }
+
+        List<WingetUpdateRowViewModel> selectedRows = WingetUpdateRows.Where(r => r.IsSelected).ToList();
+        if (selectedRows.Count == 0)
+        {
+            StatusBannerText = "Check at least one package update to upgrade.";
+            return;
+        }
+
+        IsWingetBusy = true;
+        WingetStatusLine = $"Upgrading {selectedRows.Count} selected package(s) via winget…";
+        try
+        {
+            WingetUpgradeResult res = await _wingetUpdater.UpgradeSelectedAsync(
+                selectedRows.Select(r => r.Candidate),
+                isDemoMode: IsDemoMode);
+
+            if (!IsDemoMode && res.UpgradedPackageIds.Count > 0)
+            {
+                HashSet<string> upgradedSet = new(res.UpgradedPackageIds, StringComparer.OrdinalIgnoreCase);
+                foreach (WingetUpdateRowViewModel row in selectedRows.Where(r => upgradedSet.Contains(r.PackageId)))
+                {
+                    WingetUpdateRows.Remove(row);
+                }
+            }
+
+            WingetStatusLine = res.Message;
+            StatusBannerText = res.Message;
+        }
+        catch (Exception ex)
+        {
+            WingetStatusLine = $"winget upgrade error: {ex.Message}";
+            StatusBannerText = WingetStatusLine;
+        }
+        finally
+        {
+            IsWingetBusy = false;
+        }
+    }
+
+    private void ExecuteCopyWingetCommand(object? param)
+    {
+        if (param is string singleCmd && !string.IsNullOrWhiteSpace(singleCmd))
+        {
+            CopyPathToClipboard(singleCmd);
+            return;
+        }
+
+        if (param is WingetUpdateRowViewModel row && !string.IsNullOrWhiteSpace(row.UpgradeCommand))
+        {
+            CopyPathToClipboard(row.UpgradeCommand);
+            return;
+        }
+
+        List<WingetUpdateRowViewModel> targetRows = WingetUpdateRows.Where(r => r.IsSelected).ToList();
+        if (targetRows.Count == 0)
+        {
+            targetRows = WingetUpdateRows.ToList();
+        }
+
+        string cmdToCopy = targetRows.Count > 0
+            ? WingetUpdaterManager.BuildBatchUpgradeCommands(targetRows.Select(r => r.PackageId))
+            : WingetUpdaterManager.CheckPreviewCommandText;
+
+        CopyPathToClipboard(cmdToCopy);
     }
 
     private void LaunchAppUninstaller(InstalledAppInfo app)

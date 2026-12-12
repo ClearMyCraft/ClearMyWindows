@@ -11,7 +11,7 @@ Push-Location $repoRoot
 try {
     $numericVersion = ($Version -split '-')[0]
     if ($numericVersion -notmatch '^\d+\.\d+\.\d+$') {
-        $numericVersion = "0.1.0"
+        $numericVersion = "0.2.0"
     }
 
     $publishRoot = Join-Path $repoRoot "publish"

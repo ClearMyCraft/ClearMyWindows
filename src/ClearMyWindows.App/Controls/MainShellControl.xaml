@@ -2,6 +2,7 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+             xmlns:loc="clr-namespace:ClearMyWindows.Core.Localization;assembly=ClearMyWindows.Core"
              FontFamily="{StaticResource PrimarySansFont}"
              Foreground="{StaticResource TextPrimaryBrush}"
              SnapsToDevicePixels="True"
@@ -87,7 +88,7 @@
                             Margin="10,0,0,0"
                             VerticalAlignment="Center"
                             Visibility="{Binding IsDemoMode, Converter={StaticResource BoolToVis}}">
-                        <TextBlock Text="DEMO"
+                        <TextBlock Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Badge_Demo]}"
                                    FontSize="10"
                                    FontWeight="Bold"
                                    Foreground="#E9D5FF" />
@@ -114,22 +115,31 @@
                     </StackPanel>
                 </Border>
 
-                <!-- Custom Caption Buttons -->
+                <!-- Live Language Selector + Custom Caption Buttons -->
                 <StackPanel Grid.Column="2"
                             Orientation="Horizontal"
                             VerticalAlignment="Center"
                             shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                    <ComboBox ItemsSource="{Binding Localizer.Languages}"
+                              SelectedItem="{Binding Localizer.SelectedLanguageOption, Mode=TwoWay}"
+                              DisplayMemberPath="NativeName"
+                              Style="{StaticResource GlassComboBoxStyle}"
+                              Width="112"
+                              Height="28"
+                              Margin="0,0,8,0"
+                              VerticalAlignment="Center"
+                              ToolTip="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Header_LanguageTooltip]}" />
                     <Button Content="&#xE921;"
-                            ToolTip="Minimize"
+                            ToolTip="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Tooltip_Minimize]}"
                             Style="{StaticResource CaptionButtonStyle}"
                             Click="OnMinimizeWindowClick" />
                     <Button Content="&#xE922;"
-                            ToolTip="Maximize / Restore"
+                            ToolTip="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Tooltip_Maximize]}"
                             Style="{StaticResource CaptionButtonStyle}"
                             Margin="2,0"
                             Click="OnMaximizeWindowClick" />
                     <Button Content="&#xE8BB;"
-                            ToolTip="Close"
+                            ToolTip="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Tooltip_Close]}"
                             Style="{StaticResource CloseCaptionButtonStyle}"
                             Click="OnCloseWindowClick" />
                 </StackPanel>
@@ -242,7 +252,7 @@
                                                            Width="22"
                                                            Foreground="#A5B4FC"
                                                            VerticalAlignment="Center" />
-                                                <TextBlock Text="System &amp; History"
+                                                <TextBlock Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Nav_SystemHistory]}"
                                                            FontSize="13"
                                                            FontWeight="Medium"
                                                            Foreground="{StaticResource TextSecondaryBrush}"
@@ -280,7 +290,7 @@
                                                                Width="22"
                                                                Foreground="#94A3B8"
                                                                VerticalAlignment="Center" />
-                                                    <TextBlock Text="Exclusions"
+                                                    <TextBlock Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Nav_Exclusions]}"
                                                                FontSize="13"
                                                                FontWeight="Medium"
                                                                Foreground="{StaticResource TextSecondaryBrush}"
@@ -491,7 +501,7 @@
                                            VerticalAlignment="Center" />
                             </Grid>
 
-                            <TextBlock Text="Scanning local Windows paths…"
+                            <TextBlock Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Scanning_Title]}"
                                        FontSize="25"
                                        FontWeight="SemiBold"
                                        HorizontalAlignment="Center" />
@@ -527,7 +537,7 @@
                                                  Fill="#BE123C"
                                                  Stroke="#88FDA4AF"
                                                  StrokeThickness="1.5" />
-                                        <TextBlock Text="Stop"
+                                        <TextBlock Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Btn_Stop]}"
                                                    FontSize="13.5"
                                                    FontWeight="Bold"
                                                    Foreground="#FFFFFF"
@@ -618,7 +628,7 @@
                                                      CaretBrush="#FFFFFF"
                                                      FontSize="12.5"
                                                      VerticalContentAlignment="Center" />
-                                            <TextBlock Text="Filter paths or items…"
+                                            <TextBlock Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Search_Placeholder]}"
                                                        FontSize="12"
                                                        Foreground="{StaticResource TextMutedBrush}"
                                                        VerticalAlignment="Center"
@@ -638,13 +648,13 @@
                                     </Grid>
                                 </Border>
 
-                                <Button Content="Squeeze Photos…"
+                                <Button Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Btn_SqueezePhotos]}"
                                         Style="{StaticResource GlassPillButtonStyle}"
                                         Margin="0,0,10,0"
                                         Command="{Binding SqueezeMediaFilesCommand}"
                                         Visibility="{Binding IsMyClutterResultsVisible, Converter={StaticResource BoolToVis}}" />
 
-                                <CheckBox Content="Recycle Bin (safer)"
+                                <CheckBox Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Chk_RecycleBin]}"
                                           IsChecked="{Binding UseRecycleBin}"
                                           Style="{StaticResource AuroraCheckBoxStyle}"
                                           FontSize="12.5"
@@ -652,7 +662,7 @@
                                           Margin="0,0,12,0"
                                           Visibility="{Binding IsBottomCleanBarVisible, Converter={StaticResource BoolToVis}}" />
 
-                                <Button Content="Rescan"
+                                <Button Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Btn_Rescan]}"
                                         Style="{StaticResource GlassPillButtonStyle}"
                                         Command="{Binding StartScanCommand}" />
                             </StackPanel>
@@ -823,7 +833,7 @@
                         </Border>
 
                         <!-- ===================================================== -->
-                        <!-- DETAIL VIEWPORT B: Applications & Orphaned AppData    -->
+                        <!-- DETAIL VIEWPORT B: Applications, Leftovers & Updater  -->
                         <!-- ===================================================== -->
                         <Grid Grid.Row="2"
                               Margin="4,0"
@@ -831,7 +841,7 @@
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="12" />
-                                <ColumnDefinition Width="1.15*" />
+                                <ColumnDefinition Width="1.22*" />
                             </Grid.ColumnDefinitions>
 
                             <!-- Left: Orphaned AppData Leftovers -->
@@ -846,7 +856,7 @@
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="*" />
                                     </Grid.RowDefinitions>
-                                    <TextBlock Text="Orphaned AppData Leftovers"
+                                    <TextBlock Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Apps_OrphanedHeader]}"
                                                FontSize="14"
                                                FontWeight="SemiBold"
                                                Margin="4,0,0,10" />
@@ -863,9 +873,9 @@
                                                             Tag="{Binding Path}">
                                                         <Border.ContextMenu>
                                                             <ContextMenu>
-                                                                <MenuItem Header="Show in Explorer" Click="OnContextRevealClick" />
-                                                                <MenuItem Header="Copy Path" Click="OnContextCopyPathClick" />
-                                                                <MenuItem Header="Add to Exclusions" Click="OnContextAddExclusionClick" />
+                                                                <MenuItem Header="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Menu_ShowInExplorer]}" Click="OnContextRevealClick" />
+                                                                <MenuItem Header="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Menu_CopyPath]}" Click="OnContextCopyPathClick" />
+                                                                <MenuItem Header="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Menu_AddToExclusions]}" Click="OnContextAddExclusionClick" />
                                                             </ContextMenu>
                                                         </Border.ContextMenu>
                                                         <Grid>
@@ -902,7 +912,7 @@
                                 </Grid>
                             </Border>
 
-                            <!-- Right: Installed Win32 Applications -->
+                            <!-- Right: Installed Win32 Apps | Opt-In winget App Updater -->
                             <Border Grid.Column="2"
                                     Background="{StaticResource GlassSurfaceBrush}"
                                     BorderBrush="{StaticResource GlassBorderBrush}"
@@ -914,11 +924,52 @@
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="*" />
                                     </Grid.RowDefinitions>
-                                    <TextBlock Text="Installed Win32 Applications (HKLM &amp; HKCU)"
-                                               FontSize="14"
-                                               FontWeight="SemiBold"
-                                               Margin="4,0,0,10" />
-                                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+
+                                    <!-- Segmented Tab Switcher: Installed Apps vs App Updates (Opt-In) -->
+                                    <Grid Grid.Row="0" Margin="2,0,2,10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <Button Grid.Column="0"
+                                                Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Apps_TabInstalled]}"
+                                                Style="{StaticResource GlassPillButtonStyle}"
+                                                Padding="12,5"
+                                                FontSize="12"
+                                                Margin="0,0,8,0"
+                                                Command="{Binding ShowInstalledAppsTabCommand}" />
+
+                                        <Button Grid.Column="1"
+                                                Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Apps_TabUpdates]}"
+                                                Style="{StaticResource GlassPillButtonStyle}"
+                                                Background="#2A6366F1"
+                                                BorderBrush="#66818CF8"
+                                                Padding="12,5"
+                                                FontSize="12"
+                                                Command="{Binding ShowAppUpdatesTabCommand}" />
+
+                                        <!-- Strictly Visible Offline Boundary Badge -->
+                                        <Border Grid.Column="3"
+                                                Background="#2610B981"
+                                                BorderBrush="#5534D399"
+                                                BorderThickness="1"
+                                                CornerRadius="7"
+                                                Padding="8,3"
+                                                VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Badge_OfflineOptIn]}"
+                                                       FontSize="9.5"
+                                                       FontWeight="Bold"
+                                                       Foreground="#6EE7B7" />
+                                        </Border>
+                                    </Grid>
+
+                                    <!-- Tab 1: Installed Win32 Applications -->
+                                    <ScrollViewer Grid.Row="1"
+                                                  VerticalScrollBarVisibility="Auto"
+                                                  Visibility="{Binding IsAppsInstalledTabVisible, Converter={StaticResource BoolToVis}}">
                                         <ItemsControl ItemsSource="{Binding FilteredInstalledApps}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
@@ -931,8 +982,8 @@
                                                             Tag="{Binding Path}">
                                                         <Border.ContextMenu>
                                                             <ContextMenu>
-                                                                <MenuItem Header="Show in Explorer" Click="OnContextRevealClick" />
-                                                                <MenuItem Header="Copy Path" Click="OnContextCopyPathClick" />
+                                                                <MenuItem Header="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Menu_ShowInExplorer]}" Click="OnContextRevealClick" />
+                                                                <MenuItem Header="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Menu_CopyPath]}" Click="OnContextCopyPathClick" />
                                                             </ContextMenu>
                                                         </Border.ContextMenu>
                                                         <Grid>
@@ -974,7 +1025,7 @@
                                                                        VerticalAlignment="Center"
                                                                        Margin="0,0,10,0" />
                                                             <Button Grid.Column="2"
-                                                                    Content="Uninstall"
+                                                                    Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Btn_Uninstall]}"
                                                                     Style="{StaticResource GlassPillButtonStyle}"
                                                                     Padding="11,5"
                                                                     FontSize="11.5"
@@ -986,6 +1037,133 @@
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
                                     </ScrollViewer>
+
+                                    <!-- Tab 2: Opt-In winget App Updater (Offline by Default) -->
+                                    <Grid Grid.Row="1"
+                                          Visibility="{Binding IsAppsUpdaterTabSelected, Converter={StaticResource BoolToVis}}">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="*" />
+                                        </Grid.RowDefinitions>
+
+                                        <!-- Opt-In Consent Card -->
+                                        <Border Grid.Row="0"
+                                                Background="#24151B34"
+                                                BorderBrush="#33818CF8"
+                                                BorderThickness="1"
+                                                CornerRadius="11"
+                                                Padding="12,10"
+                                                Margin="0,0,0,8">
+                                            <StackPanel>
+                                                <CheckBox Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Updater_OptInSwitch]}"
+                                                          IsChecked="{Binding IsWingetOptInEnabled, Mode=TwoWay}"
+                                                          Style="{StaticResource AuroraCheckBoxStyle}"
+                                                          FontSize="12"
+                                                          FontWeight="SemiBold"
+                                                          Foreground="#E2E8F0" />
+                                                <TextBlock Text="{Binding WingetStatusLine}"
+                                                           FontSize="11"
+                                                           Foreground="{StaticResource TextSecondaryBrush}"
+                                                           TextWrapping="Wrap"
+                                                           Margin="28,4,0,0" />
+                                            </StackPanel>
+                                        </Border>
+
+                                        <!-- Updater Action Buttons -->
+                                        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,8">
+                                            <Button Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Updater_CheckWithoutInstalling]}"
+                                                    Style="{StaticResource GlassPillButtonStyle}"
+                                                    Background="#2E6366F1"
+                                                    BorderBrush="#77818CF8"
+                                                    Padding="12,5"
+                                                    FontSize="11.5"
+                                                    Margin="0,0,8,0"
+                                                    Command="{Binding CheckWingetUpdatesCommand}" />
+                                            <Button Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Updater_UpgradeSelected]}"
+                                                    Style="{StaticResource GlassPillButtonStyle}"
+                                                    Background="#2810B981"
+                                                    BorderBrush="#6634D399"
+                                                    Padding="12,5"
+                                                    FontSize="11.5"
+                                                    Margin="0,0,8,0"
+                                                    Command="{Binding UpgradeSelectedWingetCommand}" />
+                                            <Button Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Updater_CopyCommand]}"
+                                                    Style="{StaticResource GlassPillButtonStyle}"
+                                                    Padding="11,5"
+                                                    FontSize="11.5"
+                                                    Command="{Binding CopyWingetCommand}" />
+                                        </StackPanel>
+
+                                        <!-- Candidate Update Rows -->
+                                        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                                            <ItemsControl ItemsSource="{Binding WingetUpdateRows}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border Background="#1EFFFFFF"
+                                                                BorderBrush="#22FFFFFF"
+                                                                BorderThickness="1"
+                                                                CornerRadius="10"
+                                                                Padding="11,8"
+                                                                Margin="0,0,0,6">
+                                                            <Grid>
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="28" />
+                                                                    <ColumnDefinition Width="*" />
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                </Grid.ColumnDefinitions>
+                                                                <CheckBox Grid.Column="0"
+                                                                          IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                                          Style="{StaticResource AuroraCheckBoxStyle}"
+                                                                          VerticalAlignment="Center" />
+                                                                <StackPanel Grid.Column="1" Margin="4,0,10,0">
+                                                                    <StackPanel Orientation="Horizontal">
+                                                                        <TextBlock Text="{Binding Name}"
+                                                                                   FontSize="12.5"
+                                                                                   FontWeight="SemiBold"
+                                                                                   TextTrimming="CharacterEllipsis" />
+                                                                        <Border Background="#26818CF8"
+                                                                                CornerRadius="5"
+                                                                                Padding="6,1"
+                                                                                Margin="8,0,0,0"
+                                                                                VerticalAlignment="Center">
+                                                                            <TextBlock Text="{Binding SourceBadge}"
+                                                                                       FontSize="9.5"
+                                                                                       Foreground="#C7D2FE"
+                                                                                       FontWeight="SemiBold" />
+                                                                        </Border>
+                                                                    </StackPanel>
+                                                                    <TextBlock Text="{Binding PackageId}"
+                                                                               FontSize="11"
+                                                                               Foreground="#94A3B8"
+                                                                               TextTrimming="CharacterEllipsis" />
+                                                                    <TextBlock Text="{Binding WhySafeLine}"
+                                                                               FontSize="10.5"
+                                                                               Foreground="{StaticResource TextMutedBrush}"
+                                                                               TextTrimming="CharacterEllipsis" />
+                                                                </StackPanel>
+                                                                <TextBlock Grid.Column="2"
+                                                                           Text="{Binding VersionTransition}"
+                                                                           FontSize="12"
+                                                                           FontWeight="Bold"
+                                                                           Foreground="#6EE7B7"
+                                                                           VerticalAlignment="Center"
+                                                                           Margin="0,0,10,0" />
+                                                                <Button Grid.Column="3"
+                                                                        Content="Copy CLI"
+                                                                        Style="{StaticResource GlassPillButtonStyle}"
+                                                                        Padding="9,4"
+                                                                        FontSize="10.5"
+                                                                        VerticalAlignment="Center"
+                                                                        Click="OnCopyWingetRowCommandClick" />
+                                                            </Grid>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                    </Grid>
                                 </Grid>
                             </Border>
                         </Grid>
@@ -1961,7 +2139,7 @@
                                            VerticalAlignment="Center"
                                            TextTrimming="CharacterEllipsis" />
                                 <Button Grid.Column="1"
-                                        Content="Dismiss"
+                                        Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Btn_Dismiss]}"
                                         Style="{StaticResource GlassPillButtonStyle}"
                                         Padding="10,3"
                                         FontSize="11"

@@ -3,6 +3,7 @@ using ClearMyWindows.Core.History;
 using ClearMyWindows.Core.Hygiene;
 using ClearMyWindows.Core.Models;
 using ClearMyWindows.Core.Scanners;
+using ClearMyWindows.Core.Updater;
 
 namespace ClearMyWindows.Core.Demo;
 
@@ -922,7 +923,7 @@ public static class DemoData
         {
             Key = "similar-photos",
             Title = "Similar & Burst Photos (dHash)",
-            Description = "Perceptually near-identical 64-bit dHash photos — highest-resolution shot kept unselected.",
+            Description = "Perceptually near-identical 64-bit dHash photos — sharpest shot kept unselected as Best Shot.",
             AccentHex = "#38BDF8",
             IconGlyph = "\uEB9F",
             Items =
@@ -934,11 +935,11 @@ public static class DemoData
                     Path = @"C:\Users\Alex\Pictures\Camera Roll\IMG_8412_HDR.jpg",
                     SizeBytes = FromMiB(18.4),
                     CategoryKey = "similar-photos",
-                    Subtitle = "Highest-quality original (4032×3024) · dHash 8F3C1A90D2E47B01",
+                    Subtitle = "Sharpest original (4032×3024, focus 642.8) · dHash 8F3C1A90D2E47B01",
                     SafetyLevel = CleanupSafetyLevel.OptIn,
                     IsSelectedByDefault = false,
                     WarningBadge = "Best Shot · Keep",
-                    SafetyReason = "Highest-resolution photo in burst group is preserved unselected.",
+                    SafetyReason = "Sharpest highest-resolution photo in burst group is preserved unselected as Best Shot.",
                     LastModified = now.AddDays(-24)
                 },
                 new ScanItem
@@ -948,7 +949,7 @@ public static class DemoData
                     Path = @"C:\Users\Alex\Pictures\Camera Roll\IMG_8413_BURST.jpg",
                     SizeBytes = FromMiB(16.9),
                     CategoryKey = "similar-photos",
-                    Subtitle = "97% perceptual match (4032×3024, Hamming Δ=2) to IMG_8412_HDR.jpg",
+                    Subtitle = "97% perceptual match (4032×3024, focus 118.4, Hamming Δ=2) to IMG_8412_HDR.jpg",
                     SafetyLevel = CleanupSafetyLevel.OptIn,
                     IsSelectedByDefault = false,
                     WarningBadge = "97% similar",
@@ -958,10 +959,36 @@ public static class DemoData
             ]
         };
 
+        ScanCategoryGroup blurryPhotos = new()
+        {
+            Key = "blurry-photos",
+            Title = "Blurry & Out-of-Focus Photos (Opt-In)",
+            Description = "Low 2D Laplacian focus variance photos — strictly unchecked by default for visual review.",
+            AccentHex = "#F59E0B",
+            IconGlyph = "\uE722",
+            Items =
+            [
+                new ScanItem
+                {
+                    Id = "demo-blurry-1",
+                    Title = "IMG_8398_MOTION_BLUR.jpg",
+                    Path = @"C:\Users\Alex\Pictures\Camera Roll\IMG_8398_MOTION_BLUR.jpg",
+                    SizeBytes = FromMiB(14.2),
+                    CategoryKey = "blurry-photos",
+                    Subtitle = "Low focus sharpness (19.4 Laplacian variance < 85 threshold · 4032×3024)",
+                    SafetyLevel = CleanupSafetyLevel.OptIn,
+                    IsSelectedByDefault = false,
+                    WarningBadge = "Blurry · 19.4",
+                    SafetyReason = "Low 2D Laplacian focus variance — strictly unchecked by default so intentional bokeh or motion shots are never removed without your review.",
+                    LastModified = now.AddDays(-28)
+                }
+            ]
+        };
+
         return new ScanReport
         {
             Section = ToolSection.MyClutter,
-            Groups = [duplicates, similarPhotos, staleDownloads, largeFiles],
+            Groups = [duplicates, similarPhotos, blurryPhotos, staleDownloads, largeFiles],
             Duration = TimeSpan.FromSeconds(1.3),
             ScannedLocations = 1_640,
             IsDemo = true
@@ -1502,5 +1529,45 @@ public static class DemoData
         new("Developer Toolchains", FromGiB(4.8), FromGiB(6.2), FromGiB(1.4)),
         new("AI Desktop & CLI Caches", FromGiB(5.9), FromGiB(6.8), FromMiB(921)),
         new("GPU Shader Caches", FromGiB(2.7), FromGiB(3.1), FromMiB(410))
+    ];
+
+    public static IReadOnlyList<WingetUpdateCandidate> GetWingetDemoCandidates() =>
+    [
+        new()
+        {
+            Name = "Microsoft Visual Studio Code",
+            PackageId = "Microsoft.VisualStudioCode",
+            CurrentVersion = "1.96.2",
+            AvailableVersion = "1.97.0",
+            Source = "winget",
+            SafetyReason = "Official vendor installer via Windows Package Manager (winget) — upgrades in place while preserving user settings."
+        },
+        new()
+        {
+            Name = "OBS Studio",
+            PackageId = "OBSProject.OBSStudio",
+            CurrentVersion = "31.0.0",
+            AvailableVersion = "31.0.2",
+            Source = "winget",
+            SafetyReason = "Official vendor installer via Windows Package Manager (winget) — upgrades in place while preserving user settings."
+        },
+        new()
+        {
+            Name = "Blender",
+            PackageId = "BlenderFoundation.Blender",
+            CurrentVersion = "4.3.1",
+            AvailableVersion = "4.3.2",
+            Source = "winget",
+            SafetyReason = "Official vendor installer via Windows Package Manager (winget) — upgrades in place while preserving user settings."
+        },
+        new()
+        {
+            Name = "PowerToys (Preview)",
+            PackageId = "Microsoft.PowerToys",
+            CurrentVersion = "0.86.0",
+            AvailableVersion = "0.87.1",
+            Source = "winget",
+            SafetyReason = "Official vendor installer via Windows Package Manager (winget) — upgrades in place while preserving user settings."
+        }
     ];
 }
