@@ -1,16 +1,16 @@
 # ClearMyWindows Architecture
 
-`ClearMyWindows` separates all scanning, safety, and Win32 cleanup logic from the DirectX WPF presentation shell so every scanner and safety invariant is deterministically unit-tested.
+`ClearMyWindows` separates all scanning, diagnostics, reversible registry/profile operations, and Win32 cleanup engines from the DirectX WPF presentation shell so every invariant is deterministically unit-tested.
 
 ## Solution Layout
 
 ```text
 ClearMyWindows.sln
 ├── src/
-│   ├── ClearMyWindows.Core/        # net8.0 — Cross-platform testable scanners, SafetyPolicy, ExclusionStore, RecycleBinCleaner
-│   └── ClearMyWindows.App/         # net8.0-windows (WPF) — DirectX Aurora-Glass shell, MVVM state, headless snapshot renderer
+│   ├── ClearMyWindows.Core/        # net8.0 — Cross-platform testable scanners, debloat, history, CLI & Win32 guards
+│   └── ClearMyWindows.App/         # net8.0-windows (WPF) — DirectX Aurora-Glass shell, MVVM state & headless renderer
 ├── tests/
-│   └── ClearMyWindows.Tests/       # net8.0 (xUnit) — Unit tests across scanners, duplicate hashing, exclusions & safety blocks
+│   └── ClearMyWindows.Tests/       # net8.0 (xUnit) — Unit tests across scanners, safety blocks, SQLite/JSON, EXIF, dHash & CLI
 ├── scripts/
 │   └── package.ps1                 # Publishes self-contained single-file win-x64 & win-arm64 .zip archives + SHA256SUMS.txt
 └── Resources/
@@ -20,37 +20,35 @@ ClearMyWindows.sln
 
 ## Core Engines (`ClearMyWindows.Core`)
 
-1. **`SafetyPolicy` (`Safety/SafetyPolicy.cs`)**
-   Hard-blocks critical Windows system trees (`C:\Windows\System32`, `SysWOW64`, `WinSxS`, `C:\Program Files`, `C:\Program Files (x86)`), user & system registry hives (`NTUSER.DAT`, `SAM`, `SYSTEM`, `SOFTWARE`), SSH/GPG keys (`.ssh`, `id_ed25519`, `id_rsa`, `.pem`, `.pfx`), developer secrets (`.env*`, `.npmrc`, `.pypirc`), AI tool credentials (`auth.json`, `.credentials.json`), and agent instruction files (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`).
+1. **`SafetyPolicy` & `ExclusionStore` (`Safety/`)**
+   Hard-blocks critical Windows system trees (`C:\Windows\System32`, `SysWOW64`, `WinSxS`, `C:\Program Files`, `C:\Program Files (x86)`), registry hives (`NTUSER.DAT`, `SAM`, `SYSTEM`, `SOFTWARE`), SSH/GPG keys (`.ssh`, `.pem`, `.pfx`), developer secrets (`.env*`, `.npmrc`, `.pypirc`), AI tool credentials (`auth.json`, `.credentials.json`), and agent instruction files (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`). User exclusions persist in `%LOCALAPPDATA%\ClearMyWindows\exclusions.json` with boundary-safe directory prefix matching.
 
-2. **`ExclusionStore` (`Safety/ExclusionStore.cs`)**
-   Persists user exclusions to `%LOCALAPPDATA%\ClearMyWindows\exclusions.json`. Performs case-insensitive exact path matching and boundary-safe directory prefix matching (excluding `C:\Users\Alex\Projects` matches `C:\Users\Alex\Projects\App` without falsely matching `C:\Users\Alex\ProjectsBackup`).
+2. **`RecycleBinCleaner` (`Cleaning/RecycleBinCleaner.cs`)**
+   Uses Win32 `shell32.dll` `SHFileOperationW` (`FO_DELETE` + `FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT` with double-null-terminated `\0\0` UTF-16 paths) so cleaned files and directories move safely to the Windows Recycle Bin first. Every `ScanItem` carries a plain-English `SafetyReason` (*"Why this is safe"*).
 
-3. **`RecycleBinCleaner` (`Cleaning/RecycleBinCleaner.cs`)**
-   Uses Win32 `shell32.dll` `SHFileOperationW` (`FO_DELETE` with `FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT` and double-null-terminated `\0\0` UTF-16 buffers) so cleaned files and folders move to the Windows Recycle Bin by default. Re-verifies `SafetyPolicy` and `ExclusionStore` immediately prior to every operation and acts as a strict no-op when `IsDemoMode` is active.
+3. **`JunkScanner` & `GamingJunkScanner` (`Scanners/`)**
+   Deduplicates overlapping candidate paths, sweeps Windows temp/WER/Update & GPU shader caches (DirectX, NVIDIA, AMD, Intel) while skipping locked files, scans developer package stores (`NuGet`, `npm`, `pnpm`, `Bun`, `Yarn`, `Cargo`, `Gradle`, `pip`, `uv`, `Go`, Visual Studio MEF), and parses Steam `libraryfolders.vdf` across drives + Epic `LauncherInstalled.dat` to locate duplicate `_CommonRedist` installers and Unreal/Unity crash dumps.
 
-4. **`JunkScanner` (`Scanners/JunkScanner.cs`)**
-   Deduplicates candidate paths via `DirectorySizer.DeduplicateNonOverlappingRoots` so overlapping `%TEMP%` and `%LOCALAPPDATA%\Temp` roots are never double-counted. Gracefully skips locked GPU shaders and active temp files (`IOException` / `UnauthorizedAccessException`), and inspects WSL2 `ext4.vhdx` virtual disks strictly with `CleanupSafetyLevel.ReadOnlyInsight`.
+4. **`AIToolsScanner` & `ProjectPurgeScanner` (`Scanners/`)**
+   Separates safe AI desktop/CLI/editor caches (checked by default) from opt-in local LLM weights (`Ollama`, `LM Studio`, `HuggingFace`) and parallel agent git worktrees (flagged when uncommitted edits exist). `ProjectPurgeScanner` scans developer workspaces for manifest-verified `node_modules`, `target`, `.venv`/`venv`, `.next`/`.nuxt`/`.turbo`/`dist`/`build`, `.gradle`, `Pods`, and `.NET` `bin`/`obj` folders — pre-selecting **only** clean projects untouched for `30+` days while locking projects whose parent git repository has uncommitted changes.
 
-5. **`AIToolsScanner` (`Scanners/AIToolsScanner.cs`)**
-   Separates rebuildable caches (`CleanupSafetyLevel.Safe`, checked by default) from high-value local LLM tensor stores (`~/.ollama/models`, `~/.lmstudio/models`, `~/.cache/huggingface/hub` — `CleanupSafetyLevel.OptIn`, unchecked by default) and parallel agent git worktrees (`.claude/worktrees`, `.codex/worktrees`, `.cursor/worktrees`), running `git -C <path> status --porcelain` to flag worktrees with uncommitted edits (`CleanupSafetyLevel.WarningDirtyWorktree`).
+5. **`BrowserPushScanner` & `PersistenceAuditor` (`Scanners/`)**
+   Scans Chromium `Preferences` JSON (Chrome, Edge, Brave, Opera, Vivaldi, Arc) and Firefox `permissions.sqlite` (`moz_perms`) for allowed desktop push notifications, scores origins offline for scareware/captcha-lure patterns, checks running browser processes, backs up profile files under `%LOCALAPPDATA%\ClearMyWindows\Backups\BrowserPush\`, and sets selected grants to Blocked (`2`). `PersistenceAuditor` performs a transparent offline audit of `RunOnce`, non-Microsoft Scheduled Tasks, and forced Browser Policies with explicit flag reasons.
 
-6. **`AppUninstallerScanner` (`Scanners/AppUninstallerScanner.cs`)**
-   Reads `HKLM` and `HKCU` `Software\Microsoft\Windows\CurrentVersion\Uninstall` across both 64-bit and `WOW6432Node` views. Cross-references top-level `%APPDATA%` (`Roaming`) and `%LOCALAPPDATA%` (`Local`) folders against normalized installed app names, publishers, install folders, active `Process.GetProcesses()` names, and a strict system vendor allowlist (`Microsoft`, `Packages`, `Windows`, `NVIDIA`, `AMD`, `Intel`, `Google`, `Mozilla`, etc.) to pinpoint orphaned leftovers.
+6. **`WindowsDebloatManager` & `WindowsHygieneManager` (`Hygiene/`)**
+   Manages 100% reversible, JSON-snapshot-backed `HKCU` switches for Windows Copilot, Windows Recall, OneDrive Auto-Launch, Edge Background/Sidebar/Shopping, Bing Start Search, and OS ads, plus orphaned Explorer context-menu ghost cleanup and removable consumer Appx bloatware discovery.
+   - **Post-Windows-Update Drift Detection**: Compares persisted user preferences against live `HKCU` values to detect and re-apply settings reset by Windows Updates.
+   - **Hard Security Invariant**: Explicitly blocks touching Windows Defender (`Microsoft.SecHealthUI`), SmartScreen, Windows Firewall, Core Isolation / HVCI, Microsoft Store, Windows Terminal, Calculator, `winget`, and `.NET`/VCLibs frameworks.
 
-7. **`SpaceLensScanner` (`Scanners/SpaceLensScanner.cs`)**
-   Uses `EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint }` plus explicit `FileAttributes.ReparsePoint` guards on root and child directories so NTFS junctions, OneDrive reparse folders, and directory symlinks never loop.
+7. **`SystemDataExplainer`, `VhdxCompactor` & `DriverStoreScanner` (`Diagnostics/`, `VirtualDisks/`, `Scanners/`)**
+   - `SystemDataExplainer` breaks down opaque `"System & Reserved"` disk usage (`hiberfil.sys`, `pagefile.sys`, `Windows.old`, `WinSxS`, `DriverStore`, `.vhdx`) and detects known Windows storage bugs such as runaway `CapabilityAccessManager.db-wal` growth (advising installing `KB5095093` rather than unsafe manual deletion).
+   - `VhdxCompactor` shrinks sparse WSL2 `ext4.vhdx` and Docker `docker_data.vhdx` blocks via Win32 `VirtDisk.dll` (`OpenVirtualDisk` + `CompactVirtualDisk`) on both Windows 11 Home and Pro.
+   - `DriverStoreScanner` parses `pnputil /enum-drivers`, locks active/Microsoft and latest driver packages per provider + class + INF, and removes superseded older packages via `pnputil /delete-driver oemXX.inf`.
 
-8. **`ClutterScanner` (`Scanners/ClutterScanner.cs`)**
-   Finds large files (`>= 100 MB`), stale downloads (`>= 90 days`), and exact byte-identical duplicates via a 3-stage pipeline:
-   - **Stage 1**: Group non-empty files by exact byte size.
-   - **Stage 2**: Compute a fast 16 KB head + 16 KB tail + length SHA-256 pre-hash.
-   - **Stage 3**: Stream full `SHA256.HashDataAsync` across remaining collisions, sorting each verified cluster by earliest timestamp so the oldest original remains unselected (`Original · Keep`).
+8. **`ClutterScanner`, `PhotoSimilarityScanner`, `MediaSqueezer`, `PrivacyScrubber` & `ClipboardSanitizer`**
+   - 3-stage exact SHA-256 duplicate finder + 64-bit perceptual `dHash` similar/burst photo clustering + Recycle-Bin-first lossless/quality `MediaSqueezer`.
+   - Offline `PrivacyScrubber` stripping JPEG `APP1`/`APP13`/`COM` (EXIF/GPS/XMP/IPTC), PNG `eXIf`/`tEXt`/`iTXt`/`zTXt`, WebP `EXIF`/`XMP `, and Office OpenXML (`docProps/core.xml` & `app.xml`) author/company tags.
+   - 1-click `ClipboardSanitizer` stripping `utm_*`, `fbclid`, `gclid`, `igshid`, `si`, `_hsenc`, and `mkt_tok` parameters.
 
-## Presentation & Headless Snapshot Pipeline (`ClearMyWindows.App`)
-
-- **DirectX Hardware Acceleration**: Uses `WindowChrome` (`WindowStyle="None"`, `AllowsTransparency="False"`) so Windows Desktop Window Manager (`dwm.exe`) composites the rounded dark window natively on DirectX without layered-window GDI software fallback.
-- **CLI Flags**:
-  - `--demo`: Runs with synthetic `DemoData` (`C:\Users\Alex\...`), zero disk reads, and zero deletions.
-  - `--demo-section=<smartCare|aiTools|applications|spaceLens|myClutter|performance|assistant>`: Opens directly into the specified tool section.
-  - `--demo-snapshot=<path.png>`: Renders a `1600x1040` showcase frame offscreen on the WPF STA thread via `RenderTargetBitmap` without requiring an interactive monitor session (used in CI smoke verification).
+9. **`CleanupHistoryStore`, `StorageTrendStore`, `CliRunner`, `TaskSchedulerManager` & `ExplorerIntegrationManager`**
+   - Logs every cleanup batch with restore guidance and `.txt` export; tracks category growth deltas (*"What Grew Since Last Scan"*); provides `--cli` headless preview (`--dry-run` default), `--json`, `--low-storage-gb <N>`, `--notify`, and `--clean`; manages optional Daily/Weekly read-only preview tasks via `schtasks.exe`; and provides an opt-in `HKCU` Explorer folder context-menu toggle.

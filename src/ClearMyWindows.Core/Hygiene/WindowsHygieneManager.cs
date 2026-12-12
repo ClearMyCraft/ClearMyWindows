@@ -14,6 +14,7 @@ public interface IUserRegistryBackend
 {
     int? GetDword(string subKeyPath, string valueName);
     void SetDword(string subKeyPath, string valueName, int value);
+    void SetString(string subKeyPath, string valueName, string value);
     void DeleteValue(string subKeyPath, string valueName);
     IReadOnlyList<string> GetSubKeyNames(string subKeyPath);
     string? GetDefaultString(string subKeyPath);
@@ -153,6 +154,23 @@ internal sealed class WindowsHkcuRegistryBackend : IUserRegistryBackend
     {
         using RegistryKey key = Registry.CurrentUser.CreateSubKey(subKeyPath, writable: true);
         key.SetValue(valueName, value, RegistryValueKind.DWord);
+    }
+
+    public void SetString(string subKeyPath, string valueName, string value)
+    {
+        if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows) || !OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        SetStringWindows(subKeyPath, valueName, value);
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static void SetStringWindows(string subKeyPath, string valueName, string value)
+    {
+        using RegistryKey key = Registry.CurrentUser.CreateSubKey(subKeyPath, writable: true);
+        key.SetValue(string.IsNullOrEmpty(valueName) ? null : valueName, value, RegistryValueKind.String);
     }
 
     public void DeleteValue(string subKeyPath, string valueName)

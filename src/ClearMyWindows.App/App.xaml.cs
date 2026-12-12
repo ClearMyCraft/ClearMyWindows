@@ -1,4 +1,5 @@
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -7,14 +8,35 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using ClearMyWindows.App.Controls;
 using ClearMyWindows.App.ViewModels;
+using ClearMyWindows.Core.Cli;
 
 namespace ClearMyWindows.App;
 
 public partial class App : Application
 {
+    private const int ATTACH_PARENT_PROCESS = -1;
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool AttachConsole(int dwProcessId);
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+
+        CliOptionsParsed headlessCli = CliOptionsParsed.Parse(e.Args);
+        if (headlessCli.IsCli)
+        {
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && OperatingSystem.IsWindows())
+            {
+                try { AttachConsole(ATTACH_PARENT_PROCESS); } catch { }
+            }
+
+            CliRunner runner = new();
+            int cliExit = runner.RunAsync(e.Args, Console.Out, Console.Error).GetAwaiter().GetResult();
+            Shutdown(cliExit);
+            return;
+        }
 
         CliOptions cli = CliOptions.Parse(e.Args);
 
@@ -26,7 +48,11 @@ public partial class App : Application
         }
 
         MainViewModel viewModel = new(isDemoMode: cli.IsDemo);
-        if (cli.IsDemo && !string.IsNullOrWhiteSpace(cli.DemoSection))
+        if (!string.IsNullOrWhiteSpace(headlessCli.SpaceLensTargetDir))
+        {
+            _ = viewModel.OpenCustomSpaceLensFolderAsync(headlessCli.SpaceLensTargetDir);
+        }
+        else if (cli.IsDemo && !string.IsNullOrWhiteSpace(cli.DemoSection))
         {
             viewModel.HydrateInstantDemoSnapshot(cli.DemoSection, cli.DemoStage);
         }

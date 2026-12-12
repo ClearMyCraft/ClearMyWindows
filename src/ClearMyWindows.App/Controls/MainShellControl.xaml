@@ -242,7 +242,7 @@
                                                            Width="22"
                                                            Foreground="#A5B4FC"
                                                            VerticalAlignment="Center" />
-                                                <TextBlock Text="Assistant"
+                                                <TextBlock Text="System &amp; History"
                                                            FontSize="13"
                                                            FontWeight="Medium"
                                                            Foreground="{StaticResource TextSecondaryBrush}"
@@ -637,6 +637,12 @@
                                         </Grid>
                                     </Grid>
                                 </Border>
+
+                                <Button Content="Squeeze Photos…"
+                                        Style="{StaticResource GlassPillButtonStyle}"
+                                        Margin="0,0,10,0"
+                                        Command="{Binding SqueezeMediaFilesCommand}"
+                                        Visibility="{Binding IsMyClutterResultsVisible, Converter={StaticResource BoolToVis}}" />
 
                                 <CheckBox Content="Recycle Bin (safer)"
                                           IsChecked="{Binding UseRecycleBin}"
@@ -1288,18 +1294,18 @@
                         </Grid>
 
                         <!-- ===================================================== -->
-                        <!-- DETAIL VIEWPORT E: System Giants, VHDX & DriverStore  -->
+                        <!-- DETAIL VIEWPORT E: System Explainer, History & VHDX   -->
                         <!-- ===================================================== -->
                         <Grid Grid.Row="2"
                               Margin="4,0"
                               Visibility="{Binding IsAssistantResultsVisible, Converter={StaticResource BoolToVis}}">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="1.08*" />
                                 <ColumnDefinition Width="12" />
-                                <ColumnDefinition Width="1.15*" />
+                                <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
 
-                            <!-- Left: Guided VHDX Compactor + Recycle Bin & SafetyPolicy -->
+                            <!-- Left: Known Storage-Bug Detector + Plain-English System & Reserved Explainer + VHDX Compactor -->
                             <Border Grid.Column="0"
                                     Background="{StaticResource GlassSurfaceBrush}"
                                     BorderBrush="{StaticResource GlassBorderBrush}"
@@ -1308,20 +1314,100 @@
                                     Padding="14">
                                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                                     <StackPanel>
-                                        <TextBlock Text="Guided WSL2 &amp; Docker .vhdx Compactor (VirtDisk.dll)"
-                                                   FontSize="14"
+                                        <!-- Known Windows Storage-Bug Detector -->
+                                        <ItemsControl ItemsSource="{Binding KnownStorageBugRows}"
+                                                      Visibility="{Binding HasKnownStorageBugs, Converter={StaticResource BoolToVis}}"
+                                                      Margin="0,0,0,10">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Background="#30F59E0B"
+                                                            BorderBrush="#77FBBF24"
+                                                            BorderThickness="1"
+                                                            CornerRadius="10"
+                                                            Padding="12,9"
+                                                            Margin="0,0,0,6">
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding Title}"
+                                                                       FontSize="12.5"
+                                                                       FontWeight="Bold"
+                                                                       Foreground="#FDE68A" />
+                                                            <TextBlock Text="{Binding Advice}"
+                                                                       FontSize="11"
+                                                                       Foreground="#FEF3C7"
+                                                                       TextWrapping="Wrap"
+                                                                       Margin="0,3,0,0" />
+                                                        </StackPanel>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+
+                                        <TextBlock Text="Windows 'System &amp; Reserved' Storage Explainer"
+                                                   FontSize="13.5"
                                                    FontWeight="SemiBold"
                                                    Margin="2,0,0,8" />
 
-                                        <ItemsControl ItemsSource="{Binding VhdxDiskRows}" Margin="0,0,0,12">
+                                        <ItemsControl ItemsSource="{Binding SystemStoragePartRows}" Margin="0,0,0,12">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Background="#1EFFFFFF"
+                                                            BorderBrush="#22FFFFFF"
+                                                            BorderThickness="1"
+                                                            CornerRadius="10"
+                                                            Padding="11,8"
+                                                            Margin="0,0,0,6">
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <StackPanel Margin="0,0,10,0">
+                                                                <StackPanel Orientation="Horizontal">
+                                                                    <TextBlock Text="{Binding Title}"
+                                                                               FontSize="12.5"
+                                                                               FontWeight="SemiBold" />
+                                                                    <Border Background="#2638BDF8"
+                                                                            CornerRadius="5"
+                                                                            Padding="6,1"
+                                                                            Margin="8,0,0,0"
+                                                                            VerticalAlignment="Center">
+                                                                        <TextBlock Text="{Binding KindBadge}"
+                                                                                   FontSize="10"
+                                                                                   Foreground="#BAE6FD" />
+                                                                    </Border>
+                                                                </StackPanel>
+                                                                <TextBlock Text="{Binding Explanation}"
+                                                                           FontSize="11"
+                                                                           Foreground="#94A3B8"
+                                                                           TextWrapping="Wrap"
+                                                                           Margin="0,2,0,0" />
+                                                            </StackPanel>
+                                                            <TextBlock Grid.Column="1"
+                                                                       Text="{Binding FormattedSize}"
+                                                                       FontSize="13"
+                                                                       FontWeight="Bold"
+                                                                       Foreground="#7DD3FC"
+                                                                       VerticalAlignment="Center" />
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+
+                                        <TextBlock Text="Guided WSL2 &amp; Docker .vhdx Compactor (VirtDisk.dll)"
+                                                   FontSize="13.5"
+                                                   FontWeight="SemiBold"
+                                                   Margin="2,0,0,8" />
+
+                                        <ItemsControl ItemsSource="{Binding VhdxDiskRows}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
                                                     <Border Background="#20FFFFFF"
                                                             BorderBrush="#26FFFFFF"
                                                             BorderThickness="1"
                                                             CornerRadius="10"
-                                                            Padding="12,9"
-                                                            Margin="0,0,0,7">
+                                                            Padding="11,8"
+                                                            Margin="0,0,0,6">
                                                         <Grid>
                                                             <Grid.ColumnDefinitions>
                                                                 <ColumnDefinition Width="*" />
@@ -1330,7 +1416,7 @@
                                                             </Grid.ColumnDefinitions>
                                                             <StackPanel Margin="0,0,10,0">
                                                                 <TextBlock Text="{Binding DisplayName}"
-                                                                           FontSize="13"
+                                                                           FontSize="12.5"
                                                                            FontWeight="SemiBold" />
                                                                 <TextBlock Text="{Binding FilePath}"
                                                                            FontSize="10.5"
@@ -1339,7 +1425,7 @@
                                                             </StackPanel>
                                                             <TextBlock Grid.Column="1"
                                                                        Text="{Binding FormattedSize}"
-                                                                       FontSize="13"
+                                                                       FontSize="12.5"
                                                                        FontWeight="Bold"
                                                                        Foreground="#7DD3FC"
                                                                        VerticalAlignment="Center"
@@ -1347,7 +1433,7 @@
                                                             <Button Grid.Column="2"
                                                                     Content="Compact"
                                                                     Style="{StaticResource GlassPillButtonStyle}"
-                                                                    Padding="11,5"
+                                                                    Padding="11,4"
                                                                     FontSize="11.5"
                                                                     VerticalAlignment="Center"
                                                                     Click="OnCompactVhdxButtonClick" />
@@ -1356,102 +1442,154 @@
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
-
-                                        <Border Background="#20FFFFFF"
-                                                BorderBrush="#2AFFFFFF"
-                                                BorderThickness="1"
-                                                CornerRadius="11"
-                                                Padding="14,11"
-                                                Margin="0,0,0,10">
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
-                                                <StackPanel Margin="0,0,10,0">
-                                                    <TextBlock Text="Windows Recycle Bin Maintenance"
-                                                               FontSize="13.5"
-                                                               FontWeight="SemiBold" />
-                                                    <TextBlock Text="Moves cleaned items to Recycle Bin first (SHFileOperationW + FOF_ALLOWUNDO)."
-                                                               FontSize="11.5"
-                                                               Foreground="{StaticResource TextSecondaryBrush}"
-                                                               TextWrapping="Wrap"
-                                                               Margin="0,2,0,0" />
-                                                </StackPanel>
-                                                <Button Grid.Column="1"
-                                                        Content="Empty Bin"
-                                                        Style="{StaticResource GlassPillButtonStyle}"
-                                                        VerticalAlignment="Center"
-                                                        Command="{Binding EmptyRecycleBinCommand}" />
-                                            </Grid>
-                                        </Border>
-
-                                        <Border Background="#1810B981"
-                                                BorderBrush="#3810B981"
-                                                BorderThickness="1"
-                                                CornerRadius="11"
-                                                Padding="14,11">
-                                            <StackPanel>
-                                                <TextBlock Text="Hard SafetyPolicy Protections Verified"
-                                                           FontSize="13"
-                                                           FontWeight="SemiBold"
-                                                           Foreground="#6EE7B7" />
-                                                <TextBlock Text="Blocks System32, Program Files, NTUSER.DAT hives, .ssh keys, .env, auth.json, and CLAUDE.md / AGENTS.md."
-                                                           FontSize="11.5"
-                                                           Foreground="#D1FAE5"
-                                                           TextWrapping="Wrap"
-                                                           Margin="0,3,0,0" />
-                                            </StackPanel>
-                                        </Border>
                                     </StackPanel>
                                 </ScrollViewer>
                             </Border>
 
-                            <!-- Right: Superseded DriverStore Package Cleaner -->
+                            <!-- Right: Scheduled Preview Scans + Cleanup History / Trends + DriverStore -->
                             <Border Grid.Column="2"
                                     Background="{StaticResource GlassSurfaceBrush}"
                                     BorderBrush="{StaticResource GlassBorderBrush}"
                                     BorderThickness="1"
                                     CornerRadius="16"
                                     Padding="14">
-                                <Grid>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="*" />
-                                    </Grid.RowDefinitions>
-                                    <Grid Grid.Row="0" Margin="2,0,2,10">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Text="DriverStore Packages (pnputil · Latest Locked)"
-                                                   FontSize="14"
-                                                   FontWeight="SemiBold"
-                                                   VerticalAlignment="Center" />
-                                        <Button Grid.Column="1"
-                                                Content="Remove Superseded"
-                                                Style="{StaticResource GlassPillButtonStyle}"
-                                                Padding="12,5"
-                                                FontSize="11.5"
-                                                Command="{Binding CleanSupersededDriversCommand}" />
-                                    </Grid>
+                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    <StackPanel>
+                                        <!-- Scheduled Preview Scan & History Toolbar -->
+                                        <Grid Margin="2,0,2,8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="Cleanup History, Trends &amp; Preview Scheduler"
+                                                       FontSize="13.5"
+                                                       FontWeight="SemiBold"
+                                                       VerticalAlignment="Center" />
+                                            <Button Grid.Column="1"
+                                                    Content="{Binding ScheduleButtonLabel}"
+                                                    Style="{StaticResource GlassPillButtonStyle}"
+                                                    Padding="11,4"
+                                                    FontSize="11"
+                                                    Command="{Binding CyclePreviewScheduleCommand}" />
+                                        </Grid>
 
-                                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                                        <StackPanel Orientation="Horizontal" Margin="2,0,0,10">
+                                            <Button Content="Export .txt Audit Log"
+                                                    Style="{StaticResource GlassPillButtonStyle}"
+                                                    Padding="11,4"
+                                                    FontSize="11"
+                                                    Margin="0,0,8,0"
+                                                    Command="{Binding ExportHistoryLogCommand}" />
+                                            <Button Content="Open Recycle Bin"
+                                                    Style="{StaticResource GlassPillButtonStyle}"
+                                                    Padding="11,4"
+                                                    FontSize="11"
+                                                    Margin="0,0,8,0"
+                                                    Command="{Binding OpenRecycleBinFolderCommand}" />
+                                            <Button Content="Empty Bin"
+                                                    Style="{StaticResource GlassPillButtonStyle}"
+                                                    Padding="11,4"
+                                                    FontSize="11"
+                                                    Command="{Binding EmptyRecycleBinCommand}" />
+                                        </StackPanel>
+
+                                        <!-- What Grew Since Last Scan -->
+                                        <ItemsControl ItemsSource="{Binding TrendDeltaRows}" Margin="0,0,0,8">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Background="#18818CF8"
+                                                            BorderBrush="#36818CF8"
+                                                            BorderThickness="1"
+                                                            CornerRadius="8"
+                                                            Padding="10,5"
+                                                            Margin="0,0,0,4">
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBlock Text="{Binding CategoryTitle}"
+                                                                       FontSize="11.5"
+                                                                       Foreground="#E0E7FF" />
+                                                            <TextBlock Grid.Column="1"
+                                                                       Text="{Binding FormattedDelta}"
+                                                                       FontSize="11.5"
+                                                                       FontWeight="Bold"
+                                                                       Foreground="#C7D2FE" />
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+
+                                        <!-- Cleanup History Batches -->
+                                        <ItemsControl ItemsSource="{Binding CleanupHistoryRows}" Margin="0,0,0,12">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Background="#1CFFFFFF"
+                                                            BorderBrush="#20FFFFFF"
+                                                            BorderThickness="1"
+                                                            CornerRadius="9"
+                                                            Padding="10,7"
+                                                            Margin="0,0,0,5">
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <StackPanel>
+                                                                <TextBlock Text="{Binding HeaderText}"
+                                                                           FontSize="12"
+                                                                           FontWeight="SemiBold" />
+                                                                <TextBlock Text="{Binding Subtitle}"
+                                                                           FontSize="10.5"
+                                                                           Foreground="#94A3B8" />
+                                                            </StackPanel>
+                                                            <TextBlock Grid.Column="1"
+                                                                       Text="{Binding FormattedSize}"
+                                                                       FontSize="12.5"
+                                                                       FontWeight="Bold"
+                                                                       Foreground="#6EE7B7"
+                                                                       VerticalAlignment="Center" />
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+
+                                        <!-- DriverStore Packages -->
+                                        <Grid Margin="2,0,2,8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="DriverStore Packages (pnputil · Latest Locked)"
+                                                       FontSize="13.5"
+                                                       FontWeight="SemiBold"
+                                                       VerticalAlignment="Center" />
+                                            <Button Grid.Column="1"
+                                                    Content="Remove Superseded"
+                                                    Style="{StaticResource GlassPillButtonStyle}"
+                                                    Padding="11,4"
+                                                    FontSize="11"
+                                                    Command="{Binding CleanSupersededDriversCommand}" />
+                                        </Grid>
+
                                         <ItemsControl ItemsSource="{Binding DriverPackageRows}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
                                                     <Border Background="#1EFFFFFF"
                                                             BorderBrush="#22FFFFFF"
                                                             BorderThickness="1"
-                                                            CornerRadius="10"
-                                                            Padding="12,9"
-                                                            Margin="0,0,0,7">
+                                                            CornerRadius="9"
+                                                            Padding="10,7"
+                                                            Margin="0,0,0,5">
                                                         <Grid>
                                                             <Grid.ColumnDefinitions>
-                                                                <ColumnDefinition Width="28" />
+                                                                <ColumnDefinition Width="26" />
                                                                 <ColumnDefinition Width="*" />
                                                                 <ColumnDefinition Width="Auto" />
-                                                                <ColumnDefinition Width="72" />
+                                                                <ColumnDefinition Width="68" />
                                                             </Grid.ColumnDefinitions>
                                                             <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
                                                                       IsEnabled="{Binding CanToggle}"
@@ -1459,28 +1597,28 @@
                                                                       VerticalAlignment="Center" />
                                                             <StackPanel Grid.Column="1" Margin="4,0,8,0">
                                                                 <TextBlock Text="{Binding Title}"
-                                                                           FontSize="12.5"
+                                                                           FontSize="12"
                                                                            FontWeight="SemiBold"
                                                                            TextTrimming="CharacterEllipsis" />
                                                                 <TextBlock Text="{Binding Subtitle}"
-                                                                           FontSize="11"
+                                                                           FontSize="10.5"
                                                                            Foreground="#94A3B8"
                                                                            TextTrimming="CharacterEllipsis" />
                                                             </StackPanel>
                                                             <Border Grid.Column="2"
                                                                     Background="#2638BDF8"
-                                                                    CornerRadius="6"
-                                                                    Padding="7,2"
-                                                                    Margin="0,0,8,0"
+                                                                    CornerRadius="5"
+                                                                    Padding="6,2"
+                                                                    Margin="0,0,6,0"
                                                                     VerticalAlignment="Center">
                                                                 <TextBlock Text="{Binding StatusBadge}"
-                                                                           FontSize="10.5"
+                                                                           FontSize="10"
                                                                            FontWeight="SemiBold"
                                                                            Foreground="#BAE6FD" />
                                                             </Border>
                                                             <TextBlock Grid.Column="3"
                                                                        Text="{Binding FormattedSize}"
-                                                                       FontSize="13"
+                                                                       FontSize="12.5"
                                                                        FontWeight="Bold"
                                                                        HorizontalAlignment="Right"
                                                                        VerticalAlignment="Center" />
@@ -1489,8 +1627,8 @@
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
-                                    </ScrollViewer>
-                                </Grid>
+                                    </StackPanel>
+                                </ScrollViewer>
                             </Border>
                         </Grid>
 
@@ -1672,7 +1810,7 @@
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
 
-                                <!-- Windows 11 De-Nag Toggles -->
+                                <!-- Windows 11 Transparent Debloat & Copilot/Recall Toggles -->
                                 <Border Grid.Row="0"
                                         Background="{StaticResource GlassSurfaceBrush}"
                                         BorderBrush="{StaticResource GlassBorderBrush}"
@@ -1688,12 +1826,23 @@
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Text="Windows 11 De-Nag &amp; Ad Hygiene (HKCU)"
+                                            <TextBlock Text="Copilot, Recall &amp; Win11 Debloat (HKCU)"
                                                        FontSize="13.5"
                                                        FontWeight="SemiBold"
                                                        VerticalAlignment="Center" />
                                             <Button Grid.Column="1"
+                                                    Content="Re-apply Drifted"
+                                                    Style="{StaticResource GlassPillButtonStyle}"
+                                                    Background="#33F59E0B"
+                                                    BorderBrush="#77FBBF24"
+                                                    Padding="10,4"
+                                                    FontSize="11"
+                                                    Margin="0,0,6,0"
+                                                    Command="{Binding ReapplyDriftedDebloatCommand}"
+                                                    Visibility="{Binding HasDriftedDebloatRules, Converter={StaticResource BoolToVis}}" />
+                                            <Button Grid.Column="2"
                                                     Content="Restore Snapshot"
                                                     Style="{StaticResource GlassPillButtonStyle}"
                                                     Padding="11,4"
@@ -1702,7 +1851,7 @@
                                         </Grid>
 
                                         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                                            <ItemsControl ItemsSource="{Binding HygieneToggleRows}">
+                                            <ItemsControl ItemsSource="{Binding DebloatRuleRows}">
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate>
                                                         <Border Background="#1EFFFFFF"
@@ -1715,21 +1864,37 @@
                                                                 <Grid.ColumnDefinitions>
                                                                     <ColumnDefinition Width="28" />
                                                                     <ColumnDefinition Width="*" />
+                                                                    <ColumnDefinition Width="Auto" />
                                                                 </Grid.ColumnDefinitions>
-                                                                <CheckBox IsChecked="{Binding IsDeNagEnabled, Mode=TwoWay}"
+                                                                <CheckBox IsChecked="{Binding IsApplied, Mode=TwoWay}"
                                                                           Style="{StaticResource AuroraCheckBoxStyle}"
                                                                           VerticalAlignment="Center" />
-                                                                <StackPanel Grid.Column="1" Margin="4,0,0,0">
+                                                                <StackPanel Grid.Column="1" Margin="4,0,8,0">
                                                                     <TextBlock Text="{Binding Title}"
                                                                                FontSize="12.5"
                                                                                FontWeight="SemiBold"
                                                                                TextTrimming="CharacterEllipsis" />
-                                                                    <TextBlock Text="{Binding Description}"
-                                                                               FontSize="11"
+                                                                    <TextBlock Text="{Binding RegistryLine}"
+                                                                               FontSize="10.5"
                                                                                Foreground="#94A3B8"
-                                                                               TextWrapping="Wrap"
-                                                                               Margin="0,2,0,0" />
+                                                                               TextTrimming="CharacterEllipsis"
+                                                                               Margin="0,1,0,1" />
+                                                                    <TextBlock Text="{Binding WhySafeLine}"
+                                                                               FontSize="10.5"
+                                                                               Foreground="{StaticResource TextMutedBrush}"
+                                                                               TextTrimming="CharacterEllipsis" />
                                                                 </StackPanel>
+                                                                <Border Grid.Column="2"
+                                                                        Background="#33F59E0B"
+                                                                        CornerRadius="5"
+                                                                        Padding="7,2"
+                                                                        VerticalAlignment="Center"
+                                                                        Visibility="{Binding HasDrifted, Converter={StaticResource BoolToVis}}">
+                                                                    <TextBlock Text="Drifted"
+                                                                               FontSize="10"
+                                                                               FontWeight="SemiBold"
+                                                                               Foreground="#FCD34D" />
+                                                                </Border>
                                                             </Grid>
                                                         </Border>
                                                     </DataTemplate>
@@ -1739,7 +1904,7 @@
                                     </Grid>
                                 </Border>
 
-                                <!-- Offline EXIF / Office Scrubber & Clipboard URL Sanitizer -->
+                                <!-- Offline EXIF / Office Scrubber, Clipboard Sanitizer & Opt-In Explorer Context Menu -->
                                 <Border Grid.Row="2"
                                         Background="{StaticResource GlassSurfaceBrush}"
                                         BorderBrush="{StaticResource GlassBorderBrush}"
@@ -1747,15 +1912,15 @@
                                         CornerRadius="16"
                                         Padding="14,12">
                                     <StackPanel>
-                                        <TextBlock Text="Offline Metadata Scrubber &amp; Clipboard URL Sanitizer"
+                                        <TextBlock Text="Metadata Scrubber, URL Sanitizer &amp; Explorer Integration"
                                                    FontSize="13.5"
                                                    FontWeight="SemiBold" />
-                                        <TextBlock Text="Strip EXIF/GPS/XMP from JPEG/PNG/WebP and author/company tags from .docx/.xlsx/.pptx, or strip utm_* &amp; fbclid/gclid tracking tokens from your clipboard."
+                                        <TextBlock Text="Strip EXIF/GPS from JPEG/PNG/WebP and author tags from .docx/.xlsx/.pptx, or scrub utm_* / fbclid / gclid links."
                                                    FontSize="11.5"
                                                    Foreground="{StaticResource TextSecondaryBrush}"
                                                    TextWrapping="Wrap"
-                                                   Margin="0,3,0,10" />
-                                        <StackPanel Orientation="Horizontal">
+                                                   Margin="0,3,0,8" />
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,9">
                                             <Button Content="Scrub File Metadata…"
                                                     Style="{StaticResource GlassPillButtonStyle}"
                                                     Margin="0,0,10,0"
@@ -1766,6 +1931,11 @@
                                                     BorderBrush="#6634D399"
                                                     Command="{Binding SanitizeClipboardUrlsCommand}" />
                                         </StackPanel>
+                                        <CheckBox Content="Show 'Scan Folder with ClearMyWindows' in Explorer right-click menu (HKCU opt-in)"
+                                                  IsChecked="{Binding IsExplorerMenuEnabled, Mode=TwoWay}"
+                                                  Style="{StaticResource AuroraCheckBoxStyle}"
+                                                  FontSize="11.5"
+                                                  Foreground="{StaticResource TextSecondaryBrush}" />
                                     </StackPanel>
                                 </Border>
                             </Grid>

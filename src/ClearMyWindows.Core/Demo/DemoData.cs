@@ -1,4 +1,8 @@
+using ClearMyWindows.Core.Diagnostics;
+using ClearMyWindows.Core.History;
+using ClearMyWindows.Core.Hygiene;
 using ClearMyWindows.Core.Models;
+using ClearMyWindows.Core.Scanners;
 
 namespace ClearMyWindows.Core.Demo;
 
@@ -505,12 +509,66 @@ public static class DemoData
             ]
         };
 
+        ScanCategoryGroup projectPurge = new()
+        {
+            Key = "project-purge",
+            Title = "Developer Project Purge",
+            Description = "Rebuildable node_modules, Cargo target & Python .venv (30+ day dormant projects pre-selected).",
+            AccentHex = "#10B981",
+            IconGlyph = "\uE943",
+            Items =
+            [
+                new ScanItem
+                {
+                    Id = "demo-purge-rust",
+                    Title = "telemetry-indexer · target",
+                    Path = @"C:\Users\Alex\Projects\telemetry-indexer\target",
+                    SizeBytes = FromGiB(2.4),
+                    CategoryKey = "project-purge",
+                    Subtitle = "Rust Cargo Target · Last touched 58d ago · 4,180 files",
+                    SafetyLevel = CleanupSafetyLevel.Safe,
+                    IsSelectedByDefault = true,
+                    WarningBadge = "Dormant · 58d old",
+                    SafetyReason = "Rebuildable Rust Cargo Target verified by sibling Cargo.toml — restore anytime via 'cargo build'.",
+                    LastModified = now.AddDays(-58)
+                },
+                new ScanItem
+                {
+                    Id = "demo-purge-node",
+                    Title = "analytics-portal · node_modules",
+                    Path = @"C:\Users\Alex\Projects\analytics-portal\node_modules",
+                    SizeBytes = FromGiB(1.5),
+                    CategoryKey = "project-purge",
+                    Subtitle = "Node.js Dependencies · Last touched 42d ago · 28,910 files",
+                    SafetyLevel = CleanupSafetyLevel.Safe,
+                    IsSelectedByDefault = true,
+                    WarningBadge = "Dormant · 42d old",
+                    SafetyReason = "Rebuildable Node.js Dependencies verified by sibling package.json — restore anytime via 'pnpm install'.",
+                    LastModified = now.AddDays(-42)
+                },
+                new ScanItem
+                {
+                    Id = "demo-purge-dirty",
+                    Title = "checkout-api · node_modules",
+                    Path = @"C:\Users\Alex\Projects\checkout-api\node_modules",
+                    SizeBytes = FromMiB(890),
+                    CategoryKey = "project-purge",
+                    Subtitle = "Node.js Dependencies · Last touched 3d ago · 16,400 files",
+                    SafetyLevel = CleanupSafetyLevel.WarningDirtyWorktree,
+                    IsSelectedByDefault = false,
+                    WarningBadge = "Uncommitted git changes",
+                    SafetyReason = "Left unchecked because parent git repository has uncommitted changes.",
+                    LastModified = now.AddDays(-3)
+                }
+            ]
+        };
+
         return new ScanReport
         {
             Section = ToolSection.AITools,
-            Groups = [assistants, ides, worktrees, models],
+            Groups = [assistants, ides, projectPurge, worktrees, models],
             Duration = TimeSpan.FromSeconds(1.1),
-            ScannedLocations = 29,
+            ScannedLocations = 36,
             IsDemo = true
         };
     }
@@ -860,12 +918,52 @@ public static class DemoData
             ]
         };
 
+        ScanCategoryGroup similarPhotos = new()
+        {
+            Key = "similar-photos",
+            Title = "Similar & Burst Photos (dHash)",
+            Description = "Perceptually near-identical 64-bit dHash photos — highest-resolution shot kept unselected.",
+            AccentHex = "#38BDF8",
+            IconGlyph = "\uEB9F",
+            Items =
+            [
+                new ScanItem
+                {
+                    Id = "demo-photo-keep",
+                    Title = "IMG_8412_HDR.jpg (Best Shot Kept)",
+                    Path = @"C:\Users\Alex\Pictures\Camera Roll\IMG_8412_HDR.jpg",
+                    SizeBytes = FromMiB(18.4),
+                    CategoryKey = "similar-photos",
+                    Subtitle = "Highest-quality original (4032×3024) · dHash 8F3C1A90D2E47B01",
+                    SafetyLevel = CleanupSafetyLevel.OptIn,
+                    IsSelectedByDefault = false,
+                    WarningBadge = "Best Shot · Keep",
+                    SafetyReason = "Highest-resolution photo in burst group is preserved unselected.",
+                    LastModified = now.AddDays(-24)
+                },
+                new ScanItem
+                {
+                    Id = "demo-photo-burst",
+                    Title = "IMG_8413_BURST.jpg",
+                    Path = @"C:\Users\Alex\Pictures\Camera Roll\IMG_8413_BURST.jpg",
+                    SizeBytes = FromMiB(16.9),
+                    CategoryKey = "similar-photos",
+                    Subtitle = "97% perceptual match (4032×3024, Hamming Δ=2) to IMG_8412_HDR.jpg",
+                    SafetyLevel = CleanupSafetyLevel.OptIn,
+                    IsSelectedByDefault = false,
+                    WarningBadge = "97% similar",
+                    SafetyReason = "Perceptually similar burst photo — unchecked by default for visual review.",
+                    LastModified = now.AddDays(-24)
+                }
+            ]
+        };
+
         return new ScanReport
         {
             Section = ToolSection.MyClutter,
-            Groups = [duplicates, staleDownloads, largeFiles],
+            Groups = [duplicates, similarPhotos, staleDownloads, largeFiles],
             Duration = TimeSpan.FromSeconds(1.3),
-            ScannedLocations = 1_482,
+            ScannedLocations = 1_640,
             IsDemo = true
         };
     }
@@ -1217,4 +1315,192 @@ public static class DemoData
             }
         ]
     };
+
+    public static IReadOnlyList<DebloatRuleStatus> GetDebloatDemoStatuses() =>
+    [
+        new()
+        {
+            Id = "copilot-off",
+            Title = "Disable Windows Copilot & Taskbar Button",
+            Category = "AI & Recall",
+            Description = "Turns off the Windows Copilot sidebar and taskbar button.",
+            RegistryDisplayPath = @"HKCU\Software\Policies\Microsoft\Windows\WindowsCopilot\TurnOffWindowsCopilot = 1",
+            SafetyReason = "Documented HKCU user policy — completely reversible without affecting Windows Update.",
+            IsApplied = true,
+            DesiredByUser = true,
+            HasDriftedAfterUpdate = false
+        },
+        new()
+        {
+            Id = "recall-ai-off",
+            Title = "Disable Windows Recall & Screen AI Analysis",
+            Category = "AI & Recall",
+            Description = "Disables continuous background AI screen snapshot indexing.",
+            RegistryDisplayPath = @"HKCU\Software\Policies\Microsoft\Windows\WindowsAI\DisableAIDataAnalysis = 1",
+            SafetyReason = "Official WindowsAI user policy — protects local screen privacy and is 100% reversible.",
+            IsApplied = true,
+            DesiredByUser = true,
+            HasDriftedAfterUpdate = false
+        },
+        new()
+        {
+            Id = "start-bing-search-off",
+            Title = "Disable Start Menu Bing Web Search Results",
+            Category = "Shell & Search",
+            Description = "Keeps Start Menu search 100% local without sending keystrokes to Bing.",
+            RegistryDisplayPath = @"HKCU\Software\Policies\Microsoft\Windows\Explorer\DisableSearchBoxSuggestions = 1",
+            SafetyReason = "Disables web search suggestions in Start while keeping local Windows Search intact.",
+            IsApplied = false,
+            DesiredByUser = true,
+            HasDriftedAfterUpdate = true
+        },
+        new()
+        {
+            Id = "edge-background-sidebar-off",
+            Title = "Disable Edge Background Startup, Sidebar & Shopping Nag",
+            Category = "Cloud & Browser",
+            Description = "Stops Edge background pre-launching and hides shopping/hubs sidebars.",
+            RegistryDisplayPath = @"HKCU\Software\Policies\Microsoft\Edge (StartupBoostEnabled, HubsSidebarEnabled = 0)",
+            SafetyReason = "Standard Edge user policy flags — Edge continues to browse and update normally.",
+            IsApplied = true,
+            DesiredByUser = true,
+            HasDriftedAfterUpdate = false
+        },
+        new()
+        {
+            Id = "onedrive-autolaunch-off",
+            Title = "Disable OneDrive Sign-In Auto-Launch",
+            Category = "Cloud & Browser",
+            Description = "Stops OneDrive from launching automatically at every login.",
+            RegistryDisplayPath = @"HKCU\Software\Microsoft\Windows\CurrentVersion\Run\OneDrive",
+            SafetyReason = "Saves your exact OneDrive startup command in a JSON snapshot for 1-click restore.",
+            IsApplied = false,
+            DesiredByUser = false,
+            HasDriftedAfterUpdate = false
+        },
+        new()
+        {
+            Id = "start-recommendations",
+            Title = "Hide Start Menu App Promotions & Ads",
+            Category = "Shell & Search",
+            Description = "Disables promoted app tiles in the Windows 11 Start Menu.",
+            RegistryDisplayPath = @"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\Start_IrisRecommendations = 0",
+            SafetyReason = "User-level Start Menu preference stored in HKCU.",
+            IsApplied = true,
+            DesiredByUser = true,
+            HasDriftedAfterUpdate = false
+        },
+        new()
+        {
+            Id = "explorer-sync-ads",
+            Title = "Disable File Explorer Cloud Sync Banner Ads",
+            Category = "Shell & Search",
+            Description = "Hides cloud subscription banners inside File Explorer.",
+            RegistryDisplayPath = @"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\ShowSyncProviderNotifications = 0",
+            SafetyReason = "Matches File Explorer Folder Options 'Show sync provider notifications'.",
+            IsApplied = true,
+            DesiredByUser = true,
+            HasDriftedAfterUpdate = false
+        }
+    ];
+
+    public static SystemDataExplanationReport GetSystemExplanationDemoReport() => new()
+    {
+        Parts =
+        [
+            new SystemStorageBreakdownPart
+            {
+                Id = "demo-sys-vhdx",
+                Title = "WSL2 & Docker Virtual Disks (2 .vhdx)",
+                Path = @"C:\Users\Alex\AppData\Local\Packages\CanonicalGroupLimited.Ubuntu24.04LTS\LocalState\ext4.vhdx",
+                SizeBytes = FromGiB(44.6),
+                ManagementKind = SystemStorageManagementKind.GuidedSystemCommand,
+                PlainEnglishExplanation = "Sparse Linux & container virtual disks that do not auto-shrink when files are deleted inside Linux.",
+                RecommendedAction = "Use Guided VHDX Compactor (VirtDisk.dll) to reclaim unused sparse blocks safely."
+            },
+            new SystemStorageBreakdownPart
+            {
+                Id = "demo-sys-old",
+                Title = "Previous Windows Installation (Windows.old)",
+                Path = @"C:\Windows.old",
+                SizeBytes = FromGiB(21.4),
+                ManagementKind = SystemStorageManagementKind.GuidedSystemCommand,
+                PlainEnglishExplanation = "Rollback backup from a major Windows 11 feature update (auto-expires after 10 days).",
+                RecommendedAction = "Remove safely via Windows Storage Settings once your upgrade is stable."
+            },
+            new SystemStorageBreakdownPart
+            {
+                Id = "demo-sys-hiber",
+                Title = "Hibernation & Fast Startup (hiberfil.sys)",
+                Path = @"C:\hiberfil.sys",
+                SizeBytes = FromGiB(12.8),
+                ManagementKind = SystemStorageManagementKind.GuidedSystemCommand,
+                PlainEnglishExplanation = "Reserves ~40% of 32 GB RAM on disk for Hibernate and Fast Startup.",
+                RecommendedAction = "Run elevated 'powercfg /hibernate off' if you only use Sleep & Shutdown."
+            },
+            new SystemStorageBreakdownPart
+            {
+                Id = "demo-sys-pagefile",
+                Title = "Virtual Memory Swap (pagefile.sys)",
+                Path = @"C:\pagefile.sys",
+                SizeBytes = FromGiB(8.0),
+                ManagementKind = SystemStorageManagementKind.OsManagedDoNotTouch,
+                PlainEnglishExplanation = "Active kernel virtual memory backing file required for system stability.",
+                RecommendedAction = "OS-managed — leave automatic sizing enabled."
+            }
+        ],
+        KnownBugs =
+        [
+            new KnownStorageBugFinding
+            {
+                BugId = "win11-cam-db-wal-bloat",
+                Title = "Windows 11 CapabilityAccessManager.db-wal Growth Detected (18.6 GB)",
+                AffectedPath = @"C:\ProgramData\Microsoft\Windows\CapabilityAccessManager\CapabilityAccessManager.db-wal",
+                SizeBytes = FromGiB(18.6),
+                NeverDeleteDirectly = true,
+                PlainEnglishDiagnosis = "Known Windows 11 SQLite WAL checkpoint bug in the OS privacy-access service.",
+                SafeRemediationAdvice = "DO NOT delete manually. Install Windows Update KB5095093 (or newer cumulative update) and reboot so Windows checkpoints the WAL safely."
+            }
+        ]
+    };
+
+    public static IReadOnlyList<CleanupBatchRecord> GetCleanupHistoryDemoBatches() =>
+    [
+        new()
+        {
+            BatchId = "demo9f21a4c0",
+            TimestampUtc = new DateTimeOffset(2026, 12, 11, 16, 40, 0, TimeSpan.Zero),
+            SourceSection = "Smart Care",
+            SentToRecycleBin = true,
+            ReclaimedBytes = FromGiB(8.4),
+            DeletedCount = 11,
+            RestoreGuidance = "Moved to Windows Recycle Bin — open Recycle Bin and click Restore if needed.",
+            Items =
+            [
+                new CleanedItemRecord("NVIDIA DXCache", @"C:\Users\Alex\AppData\Local\NVIDIA\DXCache", FromGiB(1.6), "shaders", "Rebuildable DirectX shader cache."),
+                new CleanedItemRecord("pnpm Content Store", @"C:\Users\Alex\AppData\Local\pnpm\store", FromGiB(2.1), "devtools", "Content-addressable package cache.")
+            ]
+        },
+        new()
+        {
+            BatchId = "demo4c18b3e2",
+            TimestampUtc = new DateTimeOffset(2026, 12, 08, 09, 15, 0, TimeSpan.Zero),
+            SourceSection = "AI Tools",
+            SentToRecycleBin = true,
+            ReclaimedBytes = FromGiB(5.1),
+            DeletedCount = 6,
+            RestoreGuidance = "Moved to Windows Recycle Bin — logins & CLAUDE.md preserved.",
+            Items =
+            [
+                new CleanedItemRecord("Claude Sandbox VM Bundles", @"C:\Users\Alex\AppData\Roaming\Claude\vm_bundles", FromGiB(3.2), "assistants", "Cached VM runtime bundle.")
+            ]
+        }
+    ];
+
+    public static IReadOnlyList<CategoryGrowthDelta> GetStorageTrendDemoDeltas() =>
+    [
+        new("Developer Toolchains", FromGiB(4.8), FromGiB(6.2), FromGiB(1.4)),
+        new("AI Desktop & CLI Caches", FromGiB(5.9), FromGiB(6.8), FromMiB(921)),
+        new("GPU Shader Caches", FromGiB(2.7), FromGiB(3.1), FromMiB(410))
+    ];
 }

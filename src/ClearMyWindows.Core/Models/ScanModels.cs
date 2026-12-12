@@ -31,6 +31,7 @@ public sealed record ScanItem
     public CleanupSafetyLevel SafetyLevel { get; init; } = CleanupSafetyLevel.Safe;
     public bool IsSelectedByDefault { get; init; } = true;
     public string? WarningBadge { get; init; }
+    public string SafetyReason { get; init; } = "Rebuildable cache or temporary file — regenerates automatically when needed.";
     public DateTimeOffset? LastModified { get; init; }
 
     public bool IsReadOnly => SafetyLevel == CleanupSafetyLevel.ReadOnlyInsight;
@@ -43,6 +44,7 @@ public sealed record ScanCategoryGroup
     public required string Description { get; init; }
     public required string AccentHex { get; init; }
     public required string IconGlyph { get; init; }
+    public string SafetySummary { get; init; } = "Safe to move to the Windows Recycle Bin.";
     public required IReadOnlyList<ScanItem> Items { get; init; }
 
     public long ReclaimableBytes => Items.Where(i => !i.IsReadOnly).Sum(i => i.SizeBytes);

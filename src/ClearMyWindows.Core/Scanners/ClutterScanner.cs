@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Security.Cryptography;
+using ClearMyWindows.Core.Media;
 using ClearMyWindows.Core.Models;
 using ClearMyWindows.Core.Safety;
 using ClearMyWindows.Core.Utilities;
@@ -141,6 +142,15 @@ public sealed class ClutterScanner
             }
         }
 
+        // 4. Perceptual Similar Photos (64-bit dHash across Pictures)
+        PhotoSimilarityScanner photoScanner = new(_exclusions);
+        string picturesDir = Path.Combine(_paths.UserProfile, "Pictures");
+        List<string> photoRoots = customScanRoots?.ToList() ?? [picturesDir];
+        IReadOnlyList<SimilarPhotoCluster> similarPhotoClusters = await Task.Run(
+            () => photoScanner.ScanDirectories(photoRoots, maxPhotos: 600, cancellationToken),
+            cancellationToken);
+        IReadOnlyList<ScanItem> similarPhotoItems = photoScanner.BuildScanItems(similarPhotoClusters);
+
         List<ScanCategoryGroup> groups = [];
 
         if (duplicateItems.Count > 0)
@@ -153,6 +163,19 @@ public sealed class ClutterScanner
                 AccentHex = "#D946EF",
                 IconGlyph = "\uE8C8",
                 Items = duplicateItems
+            });
+        }
+
+        if (similarPhotoItems.Count > 0)
+        {
+            groups.Add(new ScanCategoryGroup
+            {
+                Key = "similar-photos",
+                Title = "Similar & Burst Photos (dHash)",
+                Description = "Perceptually near-identical photos (64-bit dHash) — highest-resolution shot kept unselected.",
+                AccentHex = "#38BDF8",
+                IconGlyph = "\uEB9F",
+                Items = similarPhotoItems
             });
         }
 

@@ -81,6 +81,37 @@ jobs:
             throw "Snapshot PNG unexpectedly small ($len bytes)"
           }
 
+          # Also verify Shield & Privacy XAML offscreen snapshot and headless --cli --dry-run --json mode
+          $shieldPng = Join-Path $env:RUNNER_TEMP "smoke-shield.png"
+          $psi2 = [System.Diagnostics.ProcessStartInfo]::new($exe)
+          $psi2.ArgumentList.Add("--demo")
+          $psi2.ArgumentList.Add("--demo-section=shieldPrivacy")
+          $psi2.ArgumentList.Add("--demo-snapshot=$shieldPng")
+          $psi2.UseShellExecute = $false
+          $psi2.RedirectStandardError = $true
+          $p2 = [System.Diagnostics.Process]::Start($psi2)
+          if (-not $p2.WaitForExit(60000) -or $p2.ExitCode -ne 0 -or -not (Test-Path $shieldPng)) {
+            throw "Shield & Privacy snapshot smoke test failed: $($p2.StandardError.ReadToEnd())"
+          }
+
+          $psiCli = [System.Diagnostics.ProcessStartInfo]::new($exe)
+          $psiCli.ArgumentList.Add("--cli")
+          $psiCli.ArgumentList.Add("--demo")
+          $psiCli.ArgumentList.Add("--json")
+          $psiCli.UseShellExecute = $false
+          $psiCli.RedirectStandardOutput = $true
+          $psiCli.RedirectStandardError = $true
+          $pCli = [System.Diagnostics.Process]::Start($psiCli)
+          $cliOut = $pCli.StandardOutput.ReadToEnd()
+          if (-not $pCli.WaitForExit(30000) -or $pCli.ExitCode -ne 0) {
+            throw "Headless CLI --json smoke test failed ($($pCli.ExitCode)): $($pCli.StandardError.ReadToEnd())"
+          }
+          $parsedCli = $cliOut | ConvertFrom-Json
+          if ($parsedCli.mode -ne "dry-run") {
+            throw "Expected CLI default mode to be dry-run, got $($parsedCli.mode)"
+          }
+          Write-Host "Verified CLI dry-run JSON mode (totalReclaimableBytes=$($parsedCli.totalReclaimableBytes))"
+
       - name: Upload CI artifacts
         uses: actions/upload-artifact@v7
         with:

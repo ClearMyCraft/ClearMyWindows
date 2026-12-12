@@ -43,8 +43,8 @@ public static class SectionThemeCatalog
         new(
             ToolSection.AITools,
             "AI Tools",
-            "AI Tools & Worktrees",
-            "Reclaim gigabytes from AI desktop apps, coding editors, local LLM stores, and parallel agent git worktrees.",
+            "AI Tools & Dev Purge",
+            "Reclaim space from AI assistants, coding editors, dormant node_modules/target/.venv projects, local LLM stores & git worktrees.",
             "\uE950",
             ColorFromHex("#A855F7"),
             ColorFromHex("#EC4899"),
@@ -54,14 +54,14 @@ public static class SectionThemeCatalog
             "Scan",
             [
                 new("\uE945", "Claude, ChatGPT, Codex, Gemini & Grok", "Cleans rebuildable Electron caches & VM bundles while preserving logins & CLAUDE.md / AGENTS.md"),
-                new("\uE943", "Cursor, Windsurf & GitHub Copilot", "Purges stale V8 CachedData, GPUCache, and editor webview artifacts"),
+                new("\uE943", "Developer Project Purge (30+ Day Safe Rule)", "Finds dormant node_modules, Cargo target, Python .venv & .NET bin/obj while locking dirty git repos"),
                 new("\uE8AD", "Opt-In LLM Weights & Agent Worktrees", "Ollama / LM Studio / HuggingFace models and git worktrees stay unchecked with dirty-tree warnings")
             ]),
         new(
             ToolSection.ShieldPrivacy,
             "Shield & Privacy",
-            "Shield & Privacy",
-            "Block browser push-notification scams, silence reversible Windows 11 OS ads, scrub file EXIF/Office metadata, and clean tracking URLs.",
+            "Shield, Debloat & Privacy",
+            "Block browser push scams, toggle reversible HKCU Copilot/Recall/OS-ad debloat with drift detection, and scrub file metadata.",
             "\uEA18",
             ColorFromHex("#10B981"),
             ColorFromHex("#06B6D4"),
@@ -70,8 +70,8 @@ public static class SectionThemeCatalog
             "#22D3EE",
             "Audit",
             [
-                new("\uEA18", "Browser Notification Scam Nuker & Policy Audit", "Scans Chrome, Edge, Brave, Opera, Vivaldi, Arc & Firefox push grants with automatic profile backups"),
-                new("\uE713", "Reversible Windows 11 De-Nag & Ghost Cleaner", "1-click HKCU switches for Start/Lock Screen/Explorer ads with JSON restore snapshots + context-menu ghost finder"),
+                new("\uEA18", "Browser Push Scam Nuker & Persistence Audit", "Blocks deceptive Chrome, Edge, Brave, Opera, Vivaldi, Arc & Firefox push grants with profile backups"),
+                new("\uE713", "Reversible Copilot, Recall & Win11 Debloat", "Transparent HKCU switches with JSON undo snapshots, post-Windows-Update drift detection & context-menu ghost cleanup"),
                 new("\uE72E", "Offline Metadata Scrubber & Tracking-URL Cleaner", "Strips JPEG/PNG/WebP EXIF/GPS & Office OpenXML author fields locally and scrubs utm_* / fbclid / gclid links")
             ]),
         new(
@@ -111,8 +111,8 @@ public static class SectionThemeCatalog
         new(
             ToolSection.MyClutter,
             "My Clutter",
-            "My Clutter",
-            "Uncover verified byte-identical duplicate files, forgotten 90+ day downloads, and 100 MB+ disk hogs.",
+            "My Clutter & Photos",
+            "Uncover verified SHA-256 duplicates, perceptual 64-bit dHash similar photos, 90+ day downloads, and 100 MB+ files.",
             "\uE8C8",
             ColorFromHex("#D946EF"),
             ColorFromHex("#EC4899"),
@@ -121,7 +121,7 @@ public static class SectionThemeCatalog
             "#F472B6",
             "Scan",
             [
-                new("\uE8C8", "3-Stage Exact SHA-256 Duplicate Engine", "Size grouping → 16 KB head+tail pre-hash → full SHA-256, keeping oldest original unselected"),
+                new("\uE8C8", "3-Stage Exact SHA-256 & Perceptual dHash Photos", "Byte-identical duplicate verification plus 64-bit dHash burst-photo clustering & lossless Media Squeezer"),
                 new("\uE896", "Stale Downloads (90+ Days)", "Surfaces old ISOs, zips, and installers sitting untouched in Downloads"),
                 new("\uE7C3", "Large Files (100 MB+)", "Lists heavy video captures and archives unchecked by default for deliberate review")
             ]),
@@ -144,9 +144,9 @@ public static class SectionThemeCatalog
             ]),
         new(
             ToolSection.Assistant,
-            "Assistant",
-            "System Giants & DriverStore",
-            "Guided VirtDisk.dll WSL2/Docker .vhdx compactor, superseded DriverStore package cleaner, and System Space Giants.",
+            "System & History",
+            "System Storage, History & Scheduler",
+            "Plain-English Windows 'System & Reserved' breakdown, known storage-bug alerts, cleanup history logs, and scheduled preview scans.",
             "\uE9CE",
             ColorFromHex("#4F46E5"),
             ColorFromHex("#06B6D4"),
@@ -155,9 +155,9 @@ public static class SectionThemeCatalog
             "#22D3EE",
             "Refresh",
             [
-                new("\uEDA2", "Guided WSL2 & Docker .vhdx Compactor", "Shrinks sparse ext4.vhdx & docker_data.vhdx blocks via Win32 VirtDisk.dll on Windows 11 Home & Pro"),
-                new("\uE7F4", "Superseded DriverStore Package Cleaner", "Identifies obsolete multi-GB GPU & device drivers via pnputil while locking active and latest packages"),
-                new("\uE72E", "System Space Giants & SafetyPolicy", "Inspects hiberfil.sys & Windows.old safely while blocking System32, SSH keys, .env & CLAUDE.md")
+                new("\uEDA2", "'System & Reserved' Explainer & Bug Detector", "Explains hiberfil.sys, pagefile.sys, Windows.old & VHDX disks and detects CapabilityAccessManager.db-wal leaks"),
+                new("\uE81C", "Cleanup History, .txt Audit Export & Trends", "Tracks every Recycle-Bin cleanup batch with restore guidance and 'What Grew Since Last Scan' deltas"),
+                new("\uE787", "Scheduled Preview Scans & DriverStore Cleaner", "Configurable Daily/Weekly read-only preview notifications + VirtDisk.dll VHDX compactor & pnputil")
             ])
     ];
 

@@ -1,5 +1,9 @@
+using System.Globalization;
 using System.Windows.Media;
 using ClearMyWindows.App.Themes;
+using ClearMyWindows.Core.Diagnostics;
+using ClearMyWindows.Core.History;
+using ClearMyWindows.Core.Hygiene;
 using ClearMyWindows.Core.Models;
 using ClearMyWindows.Core.Utilities;
 
@@ -43,7 +47,7 @@ public sealed class SelectableScanItemViewModel : ObservableObject
     public ScanItem Item { get; }
     public string Title => Item.Title;
     public string Path => Item.Path;
-    public string Subtitle => Item.Subtitle;
+    public string Subtitle => $"{Item.Subtitle} · Why safe: {Item.SafetyReason}";
     public string CategoryKey => Item.CategoryKey;
     public long SizeBytes => Item.SizeBytes;
     public string FormattedSize => ByteFormatter.Format(Item.SizeBytes);
@@ -327,4 +331,97 @@ public sealed class DriverPackageRowViewModel : ObservableObject
             }
         }
     }
+}
+
+public sealed class DebloatRuleRowViewModel : ObservableObject
+{
+    private readonly Action<DebloatRuleRowViewModel, bool> _onToggled;
+    private bool _isApplied;
+
+    public DebloatRuleRowViewModel(DebloatRuleStatus status, Action<DebloatRuleRowViewModel, bool> onToggled)
+    {
+        Status = status;
+        _isApplied = status.IsApplied;
+        _onToggled = onToggled;
+    }
+
+    public DebloatRuleStatus Status { get; }
+    public string Id => Status.Id;
+    public string Title => Status.Title;
+    public string RegistryLine => Status.RegistryDisplayPath;
+    public string WhySafeLine => $"Why safe: {Status.SafetyReason}";
+    public bool HasDrifted => Status.HasDriftedAfterUpdate;
+
+    public bool IsApplied
+    {
+        get => _isApplied;
+        set
+        {
+            if (SetProperty(ref _isApplied, value))
+            {
+                _onToggled(this, value);
+            }
+        }
+    }
+}
+
+public sealed class SystemStoragePartRowViewModel
+{
+    public SystemStoragePartRowViewModel(SystemStorageBreakdownPart part)
+    {
+        Part = part;
+    }
+
+    public SystemStorageBreakdownPart Part { get; }
+    public string Title => Part.Title;
+    public string FormattedSize => ByteFormatter.Format(Part.SizeBytes);
+    public string Explanation => $"{Part.PlainEnglishExplanation} → {Part.RecommendedAction}";
+    public string KindBadge => Part.ManagementKind switch
+    {
+        SystemStorageManagementKind.OsManagedDoNotTouch => "OS-Managed",
+        SystemStorageManagementKind.SafeToClean => "Safe Cache",
+        _ => "Guided Action"
+    };
+}
+
+public sealed class KnownBugRowViewModel
+{
+    public KnownBugRowViewModel(KnownStorageBugFinding bug)
+    {
+        Bug = bug;
+    }
+
+    public KnownStorageBugFinding Bug { get; }
+    public string Title => Bug.Title;
+    public string FormattedSize => ByteFormatter.Format(Bug.SizeBytes);
+    public string Advice => $"{Bug.PlainEnglishDiagnosis} {Bug.SafeRemediationAdvice}";
+}
+
+public sealed class CleanupHistoryRowViewModel
+{
+    public CleanupHistoryRowViewModel(CleanupBatchRecord batch)
+    {
+        Batch = batch;
+    }
+
+    public CleanupBatchRecord Batch { get; }
+    public string HeaderText => string.Create(
+        CultureInfo.InvariantCulture,
+        $"{Batch.TimestampUtc:yyyy-MM-dd HH:mm} · {Batch.SourceSection}");
+    public string FormattedSize => ByteFormatter.Format(Batch.ReclaimedBytes);
+    public string Subtitle => $"{Batch.DeletedCount} items · {(Batch.SentToRecycleBin ? "Recycle Bin (restorable)" : "Direct")}";
+}
+
+public sealed class TrendDeltaRowViewModel
+{
+    public TrendDeltaRowViewModel(CategoryGrowthDelta delta)
+    {
+        Delta = delta;
+    }
+
+    public CategoryGrowthDelta Delta { get; }
+    public string CategoryTitle => Delta.CategoryTitle;
+    public string FormattedDelta => Delta.DeltaBytes >= 0
+        ? $"+{ByteFormatter.Format(Delta.DeltaBytes)}"
+        : $"-{ByteFormatter.Format(Math.Abs(Delta.DeltaBytes))}";
 }

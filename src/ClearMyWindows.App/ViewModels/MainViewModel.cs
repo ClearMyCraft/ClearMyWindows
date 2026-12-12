@@ -5,9 +5,14 @@ using System.Windows;
 using System.Windows.Media;
 using Microsoft.Win32;
 using ClearMyWindows.App.Themes;
+using ClearMyWindows.Core.Automation;
 using ClearMyWindows.Core.Cleaning;
 using ClearMyWindows.Core.Demo;
+using ClearMyWindows.Core.Diagnostics;
+using ClearMyWindows.Core.History;
 using ClearMyWindows.Core.Hygiene;
+using ClearMyWindows.Core.Integration;
+using ClearMyWindows.Core.Media;
 using ClearMyWindows.Core.Models;
 using ClearMyWindows.Core.Privacy;
 using ClearMyWindows.Core.Safety;
@@ -36,6 +41,13 @@ public sealed class MainViewModel : ObservableObject
     private readonly StartupScanner _startupScanner;
     private readonly BrowserPushScanner _browserPushScanner;
     private readonly WindowsHygieneManager _hygieneManager;
+    private readonly WindowsDebloatManager _debloatManager;
+    private readonly CleanupHistoryStore _historyStore;
+    private readonly StorageTrendStore _trendStore;
+    private readonly SystemDataExplainer _systemExplainer;
+    private readonly TaskSchedulerManager _schedulerManager;
+    private readonly ExplorerIntegrationManager _explorerIntegration;
+    private readonly MediaSqueezer _mediaSqueezer;
     private readonly VhdxCompactor _vhdxCompactor;
     private readonly DriverStoreScanner _driverStoreScanner;
     private readonly PrivacyScrubber _privacyScrubber;
@@ -71,6 +83,9 @@ public sealed class MainViewModel : ObservableObject
     private string _ramPillText = "RAM 18.4 / 32.0 GB";
     private string _diskPillText = "C: 143.6 GB free";
     private string _spaceLensBreadcrumb = @"Local Disk (C:\)";
+    private string _scheduleButtonLabel = "Schedule: Off";
+    private bool _isExplorerMenuEnabled;
+    private bool _hasDriftedDebloatRules;
 
     public MainViewModel(bool isDemoMode = false)
     {
@@ -90,10 +105,25 @@ public sealed class MainViewModel : ObservableObject
         _startupScanner = new StartupScanner(_paths);
         _browserPushScanner = new BrowserPushScanner(_paths);
         _hygieneManager = new WindowsHygieneManager(_paths);
+        _debloatManager = new WindowsDebloatManager(_paths);
+        _historyStore = new CleanupHistoryStore(
+            storageFilePath: isDemoMode ? Path.Combine(Path.GetTempPath(), $"ClearMyWindows_DemoHistory_{Environment.ProcessId}.json") : null,
+            paths: _paths);
+        _trendStore = new StorageTrendStore(
+            storageFilePath: isDemoMode ? Path.Combine(Path.GetTempPath(), $"ClearMyWindows_DemoTrends_{Environment.ProcessId}.json") : null,
+            paths: _paths);
+        _systemExplainer = new SystemDataExplainer(_paths);
+        _schedulerManager = new TaskSchedulerManager(
+            paths: _paths,
+            settingsFilePath: isDemoMode ? Path.Combine(Path.GetTempPath(), $"ClearMyWindows_DemoSched_{Environment.ProcessId}.json") : null);
+        _explorerIntegration = new ExplorerIntegrationManager();
         _vhdxCompactor = new VhdxCompactor(_paths, _exclusionStore);
         _driverStoreScanner = new DriverStoreScanner(_paths);
         _cleaner = new RecycleBinCleaner(_exclusionStore, isDemoMode);
         _privacyScrubber = new PrivacyScrubber(_cleaner);
+        _mediaSqueezer = new MediaSqueezer(_cleaner);
+        _isExplorerMenuEnabled = !isDemoMode && _explorerIntegration.IsEnabled();
+        UpdateScheduleLabelFromSettings(_schedulerManager.LoadSettings());
 
         SidebarItems = SectionThemeCatalog.PrimarySidebarSections;
 
@@ -155,6 +185,18 @@ public sealed class MainViewModel : ObservableObject
             }
         });
         CleanSupersededDriversCommand = new RelayCommand(() => _ = ExecuteCleanSupersededDriversAsync());
+        ReapplyDriftedDebloatCommand = new RelayCommand(ExecuteReapplyDriftedDebloat);
+        SqueezeMediaFilesCommand = new RelayCommand(ExecuteSqueezeMediaFiles);
+        ExportHistoryLogCommand = new RelayCommand(ExecuteExportHistoryLog);
+        OpenRecycleBinFolderCommand = new RelayCommand(() =>
+        {
+            _historyStore.OpenWindowsRecycleBin(IsDemoMode);
+            if (IsDemoMode)
+            {
+                StatusBannerText = "Demo Mode: Simulated opening Windows Recycle Bin folder.";
+            }
+        });
+        CyclePreviewScheduleCommand = new RelayCommand(ExecuteCyclePreviewSchedule);
 
         RefreshSystemHealthPill();
     }
@@ -176,6 +218,11 @@ public sealed class MainViewModel : ObservableObject
     public ObservableCollection<ContextMenuGhostRowViewModel> ContextMenuGhostRows { get; } = [];
     public ObservableCollection<VhdxDiskRowViewModel> VhdxDiskRows { get; } = [];
     public ObservableCollection<DriverPackageRowViewModel> DriverPackageRows { get; } = [];
+    public ObservableCollection<DebloatRuleRowViewModel> DebloatRuleRows { get; } = [];
+    public ObservableCollection<SystemStoragePartRowViewModel> SystemStoragePartRows { get; } = [];
+    public ObservableCollection<KnownBugRowViewModel> KnownStorageBugRows { get; } = [];
+    public ObservableCollection<CleanupHistoryRowViewModel> CleanupHistoryRows { get; } = [];
+    public ObservableCollection<TrendDeltaRowViewModel> TrendDeltaRows { get; } = [];
 
     public RelayCommand SelectSectionCommand { get; }
     public RelayCommand StartScanCommand { get; }
@@ -198,6 +245,11 @@ public sealed class MainViewModel : ObservableObject
     public RelayCommand ScrubMetadataFilesCommand { get; }
     public RelayCommand CompactVhdxDiskCommand { get; }
     public RelayCommand CleanSupersededDriversCommand { get; }
+    public RelayCommand ReapplyDriftedDebloatCommand { get; }
+    public RelayCommand SqueezeMediaFilesCommand { get; }
+    public RelayCommand ExportHistoryLogCommand { get; }
+    public RelayCommand OpenRecycleBinFolderCommand { get; }
+    public RelayCommand CyclePreviewScheduleCommand { get; }
 
     public ToolSection CurrentSection
     {
@@ -273,6 +325,7 @@ public sealed class MainViewModel : ObservableObject
 
     public bool IsChecklistResultsVisible =>
         IsResultsStage && _currentSection is ToolSection.SmartCare or ToolSection.AITools or ToolSection.MyClutter;
+    public bool IsMyClutterResultsVisible => IsResultsStage && _currentSection == ToolSection.MyClutter;
     public bool IsShieldPrivacyResultsVisible => IsResultsStage && _currentSection == ToolSection.ShieldPrivacy;
     public bool IsApplicationsResultsVisible => IsResultsStage && _currentSection == ToolSection.Applications;
     public bool IsSpaceLensResultsVisible => IsResultsStage && _currentSection == ToolSection.SpaceLens;
@@ -383,6 +436,36 @@ public sealed class MainViewModel : ObservableObject
     {
         get => _spaceLensBreadcrumb;
         private set => SetProperty(ref _spaceLensBreadcrumb, value);
+    }
+
+    public string ScheduleButtonLabel
+    {
+        get => _scheduleButtonLabel;
+        private set => SetProperty(ref _scheduleButtonLabel, value);
+    }
+
+    public bool HasDriftedDebloatRules
+    {
+        get => _hasDriftedDebloatRules;
+        private set => SetProperty(ref _hasDriftedDebloatRules, value);
+    }
+
+    public bool HasKnownStorageBugs => KnownStorageBugRows.Count > 0;
+
+    public bool IsExplorerMenuEnabled
+    {
+        get => _isExplorerMenuEnabled;
+        set
+        {
+            if (SetProperty(ref _isExplorerMenuEnabled, value))
+            {
+                string exePath = Environment.ProcessPath ?? string.Empty;
+                _explorerIntegration.SetEnabled(value, exePath, IsDemoMode);
+                StatusBannerText = value
+                    ? "Enabled HKCU Explorer folder context-menu ('Scan Folder with ClearMyWindows')."
+                    : "Removed HKCU Explorer folder context-menu key cleanly.";
+            }
+        }
     }
 
     public bool CanNavigateUpSpaceLens => _spaceLensHistory.Count > 0;
@@ -657,6 +740,14 @@ public sealed class MainViewModel : ObservableObject
         _allCurrentChecklistItems.Clear();
         BentoCards.Clear();
 
+        if (!IsDemoMode && report.Groups.Count > 0)
+        {
+            SystemHealthSnapshot snap = StartupScanner.ReadSystemHealthSnapshot();
+            Dictionary<string, long> catMap = report.Groups
+                .ToDictionary(g => g.Title, g => g.ReclaimableBytes, StringComparer.OrdinalIgnoreCase);
+            _trendStore.RecordSnapshot(snap.FreeDiskBytes, snap.TotalDiskBytes, catMap);
+        }
+
         foreach (ScanCategoryGroup group in report.Groups)
         {
             long displayBytes = group.ReclaimableBytes > 0 ? group.ReclaimableBytes : group.ReadOnlyBytes;
@@ -927,20 +1018,55 @@ public sealed class MainViewModel : ObservableObject
             _ = LoadLiveDriversForAssistantAsync();
         }
 
+        SystemStoragePartRows.Clear();
+        KnownStorageBugRows.Clear();
+        SystemDataExplanationReport sysExp = IsDemoMode
+            ? DemoData.GetSystemExplanationDemoReport()
+            : _systemExplainer.Analyze();
+
+        foreach (KnownStorageBugFinding bug in sysExp.KnownBugs)
+        {
+            KnownStorageBugRows.Add(new KnownBugRowViewModel(bug));
+        }
+        OnPropertyChanged(nameof(HasKnownStorageBugs));
+
+        foreach (SystemStorageBreakdownPart part in sysExp.Parts)
+        {
+            SystemStoragePartRows.Add(new SystemStoragePartRowViewModel(part));
+        }
+
+        CleanupHistoryRows.Clear();
+        IReadOnlyList<CleanupBatchRecord> historyList = IsDemoMode
+            ? DemoData.GetCleanupHistoryDemoBatches()
+            : _historyStore.GetBatches();
+        foreach (CleanupBatchRecord b in historyList.Take(10))
+        {
+            CleanupHistoryRows.Add(new CleanupHistoryRowViewModel(b));
+        }
+
+        TrendDeltaRows.Clear();
+        IReadOnlyList<CategoryGrowthDelta> deltas = IsDemoMode
+            ? DemoData.GetStorageTrendDemoDeltas()
+            : (_trendStore.ComputeLatestGrowthComparison()?.CategoryDeltas ?? []);
+        foreach (CategoryGrowthDelta delta in deltas.Take(4))
+        {
+            TrendDeltaRows.Add(new TrendDeltaRowViewModel(delta));
+        }
+
         AddStaticBentoCard("disk", $"System Drive ({snap.SystemDriveName})", ByteFormatter.Format(snap.FreeDiskBytes),
             $"free of {ByteFormatter.Format(snap.TotalDiskBytes)}", "\uEDA2", "#38BDF8");
-        AddStaticBentoCard("vhdx", "Virtual Disks (.vhdx)", $"{VhdxDiskRows.Count} disks",
-            "VirtDisk.dll Home & Pro compactor", "\uE950", "#818CF8");
+        AddStaticBentoCard("explained", "System & Reserved", ByteFormatter.Format(sysExp.TotalExplainedBytes),
+            $"{sysExp.Parts.Count} named OS storage parts", "\uE950", "#818CF8");
         AddStaticBentoCard("drivers", "Superseded Drivers", ByteFormatter.Format(_cachedDriverStoreReport.TotalSupersededBytes),
             "Active & latest drivers locked", "\uE7F4", "#2DD4BF");
-        AddStaticBentoCard("exclusions", "Custom Exclusions", $"{exclusionCount} rules",
-            "Persisted in LocalAppData JSON", "\uE713", "#A78BFA");
+        AddStaticBentoCard("history", "Cleanup History", $"{historyList.Count} batches",
+            $"{ByteFormatter.Format(historyList.Sum(h => h.ReclaimedBytes))} logged · .txt export", "\uE81C", "#A78BFA");
 
         (string freeNum, string freeUnit) = ByteFormatter.SplitParts(snap.FreeDiskBytes);
         HeadlineNumber = freeNum;
         HeadlineUnit = freeUnit;
         HeadlineSuffix = $"available on {snap.SystemDriveName}";
-        HeadlineDetail = "Guided VirtDisk.dll WSL2/Docker .vhdx compaction · pnputil DriverStore cleanup · Hard SafetyPolicy active.";
+        HeadlineDetail = "Plain-English 'System & Reserved' breakdown · Storage-bug detector · Cleanup audit history & scheduled preview scans.";
 
         CurrentStage = SectionViewStage.Results;
     }
@@ -986,6 +1112,7 @@ public sealed class MainViewModel : ObservableObject
         BentoCards.Clear();
         BrowserPushRows.Clear();
         HygieneToggleRows.Clear();
+        DebloatRuleRows.Clear();
         ContextMenuGhostRows.Clear();
 
         foreach (BrowserNotificationGrant grant in report.BrowserPush.Grants)
@@ -993,10 +1120,16 @@ public sealed class MainViewModel : ObservableObject
             BrowserPushRows.Add(new BrowserPushGrantRowViewModel(grant, () => { }));
         }
 
-        foreach (HygieneToggleState toggle in report.HygieneToggles)
+        IReadOnlyList<DebloatRuleStatus> debloatRules = IsDemoMode
+            ? DemoData.GetDebloatDemoStatuses()
+            : _debloatManager.GetRuleStatuses();
+
+        foreach (DebloatRuleStatus rule in debloatRules)
         {
-            HygieneToggleRows.Add(new HygieneToggleRowViewModel(toggle, OnHygieneToggleSwitched));
+            DebloatRuleRows.Add(new DebloatRuleRowViewModel(rule, OnDebloatRuleSwitched));
         }
+
+        HasDriftedDebloatRules = debloatRules.Any(r => r.HasDriftedAfterUpdate);
 
         foreach (ContextMenuGhostEntry ghost in report.ContextMenuGhosts)
         {
@@ -1006,12 +1139,13 @@ public sealed class MainViewModel : ObservableObject
         int riskyPushCount = report.BrowserPush.Grants.Count(g =>
             g.RiskLevel is BrowserPushRiskLevel.HighRiskScareware or BrowserPushRiskLevel.Suspicious);
         int policyHijacks = report.BrowserPush.PolicyFindings.Count(p => p.IsSuspiciousHijack);
-        int enabledDeNagCount = report.HygieneToggles.Count(t => t.IsDeNagEnabled);
+        int appliedDebloatCount = debloatRules.Count(r => r.IsApplied);
+        int driftedCount = debloatRules.Count(r => r.HasDriftedAfterUpdate);
 
         AddStaticBentoCard("push", "Browser Push Nuker", $"{riskyPushCount} risky",
             $"{report.BrowserPush.Grants.Count} total grants · {policyHijacks} forced policies", "\uEA18", "#10B981");
-        AddStaticBentoCard("denag", "Win11 De-Nag Switches", $"{enabledDeNagCount} / {report.HygieneToggles.Count} active",
-            "Reversible HKCU JSON snapshots", "\uE713", "#06B6D4");
+        AddStaticBentoCard("denag", "Copilot, Recall & Debloat", $"{appliedDebloatCount} / {debloatRules.Count} active",
+            driftedCount > 0 ? $"{driftedCount} drifted after update · JSON undo" : "Transparent HKCU JSON snapshots", "\uE713", "#06B6D4");
         AddStaticBentoCard("ghosts", "Context-Menu Ghosts", $"{report.ContextMenuGhosts.Count} orphaned",
             "Missing right-click .exe / .dll targets", "\uE8B7", "#38BDF8");
         AddStaticBentoCard("scrubber", "Privacy & URL Sanitizer", "Offline",
@@ -1023,17 +1157,6 @@ public sealed class MainViewModel : ObservableObject
         HeadlineDetail = $"{riskyPushCount} scareware/spam push notification grants · {policyHijacks} forced browser policy alerts · {report.ContextMenuGhosts.Count} orphaned Explorer menu ghosts.";
 
         CurrentStage = SectionViewStage.Results;
-    }
-
-    private void OnHygieneToggleSwitched(HygieneToggleRowViewModel row, bool enabled)
-    {
-        bool ok = _hygieneManager.SetToggle(row.Id, enabled, IsDemoMode);
-        if (ok)
-        {
-            StatusBannerText = IsDemoMode
-                ? $"Demo Mode: Simulated setting '{row.Title}' ({(enabled ? "Quiet" : "Default")})."
-                : $"Saved HKCU snapshot and updated '{row.Title}'.";
-        }
     }
 
     private void ExecuteBlockSelectedPushGrants()
@@ -1097,16 +1220,149 @@ public sealed class MainViewModel : ObservableObject
 
     private void ExecuteRestoreHygieneSnapshot()
     {
-        (bool ok, string msg) = _hygieneManager.RestoreLatestSnapshot(IsDemoMode);
+        (bool ok, string msg) = _debloatManager.RestoreLatestSnapshot(IsDemoMode);
+        if (!ok && !IsDemoMode)
+        {
+            (ok, msg) = _hygieneManager.RestoreLatestSnapshot(IsDemoMode);
+        }
+
         if (ok && !IsDemoMode)
         {
-            HygieneToggleRows.Clear();
-            foreach (HygieneToggleState st in _hygieneManager.ReadToggleStates())
-            {
-                HygieneToggleRows.Add(new HygieneToggleRowViewModel(st, OnHygieneToggleSwitched));
-            }
+            ReloadLiveDebloatRows();
         }
         StatusBannerText = msg;
+    }
+
+    private void OnDebloatRuleSwitched(DebloatRuleRowViewModel row, bool enabled)
+    {
+        bool ok = _debloatManager.ApplyRule(row.Id, enabled, IsDemoMode);
+        if (ok)
+        {
+            if (!IsDemoMode)
+            {
+                HasDriftedDebloatRules = _debloatManager.GetRuleStatuses().Any(r => r.HasDriftedAfterUpdate);
+            }
+            StatusBannerText = IsDemoMode
+                ? $"Demo Mode: Simulated HKCU toggle '{row.Title}' ({(enabled ? "Applied" : "Default")})."
+                : $"Saved JSON undo snapshot and updated '{row.Title}'.";
+        }
+    }
+
+    private void ExecuteReapplyDriftedDebloat()
+    {
+        int count = IsDemoMode ? 1 : _debloatManager.ReapplyDriftedRules(IsDemoMode);
+        HasDriftedDebloatRules = false;
+        if (!IsDemoMode)
+        {
+            ReloadLiveDebloatRows();
+        }
+        StatusBannerText = count > 0
+            ? $"Re-applied {count} setting(s) that drifted after a Windows Update."
+            : "All saved debloat preferences match current HKCU registry state.";
+    }
+
+    private void ReloadLiveDebloatRows()
+    {
+        DebloatRuleRows.Clear();
+        IReadOnlyList<DebloatRuleStatus> updated = _debloatManager.GetRuleStatuses();
+        foreach (DebloatRuleStatus rule in updated)
+        {
+            DebloatRuleRows.Add(new DebloatRuleRowViewModel(rule, OnDebloatRuleSwitched));
+        }
+        HasDriftedDebloatRules = updated.Any(r => r.HasDriftedAfterUpdate);
+    }
+
+    private void ExecuteSqueezeMediaFiles()
+    {
+        OpenFileDialog dlg = new()
+        {
+            Title = "Select JPEG or PNG Photos to Squeeze (Originals Backed Up to Recycle Bin)",
+            Filter = "Photos (*.jpg;*.jpeg;*.png)|*.jpg;*.jpeg;*.png",
+            Multiselect = true
+        };
+
+        if (dlg.ShowDialog() != true || dlg.FileNames.Length == 0)
+        {
+            return;
+        }
+
+        long savedTotal = 0;
+        int squeezedCount = 0;
+        foreach (string path in dlg.FileNames)
+        {
+            MediaSqueezeResult res = _mediaSqueezer.SqueezeImageFile(path, jpegQuality: 82, sendOriginalToRecycleBin: true);
+            if (res.Succeeded && res.SavedBytes > 0)
+            {
+                squeezedCount++;
+                savedTotal += res.SavedBytes;
+            }
+        }
+
+        StatusBannerText = squeezedCount > 0
+            ? $"Squeezed {squeezedCount} photo(s) and saved {ByteFormatter.Format(savedTotal)} (originals moved safely to Recycle Bin)."
+            : "Selected photos are already optimally compressed.";
+    }
+
+    private void ExecuteExportHistoryLog()
+    {
+        SaveFileDialog dlg = new()
+        {
+            Title = "Export ClearMyWindows Cleanup Audit Log",
+            Filter = "Plain Text Audit Log (*.txt)|*.txt",
+            FileName = $"ClearMyWindows-CleanupLog-{DateTime.Now:yyyyMMdd}.txt"
+        };
+
+        if (dlg.ShowDialog() != true || string.IsNullOrWhiteSpace(dlg.FileName))
+        {
+            return;
+        }
+
+        _historyStore.ExportPlainTextLog(dlg.FileName);
+        StatusBannerText = $"Exported cleanup audit & restore log to {dlg.FileName}.";
+    }
+
+    private void ExecuteCyclePreviewSchedule()
+    {
+        PreviewScheduleSettings cur = _schedulerManager.LoadSettings();
+        (PreviewScheduleFrequency nextFreq, int nextGb) = (cur.Frequency, cur.LowStorageThresholdGb) switch
+        {
+            (PreviewScheduleFrequency.Off, _) => (PreviewScheduleFrequency.Daily, 20),
+            (PreviewScheduleFrequency.Daily, 20) => (PreviewScheduleFrequency.Weekly, 20),
+            (PreviewScheduleFrequency.Weekly, 20) => (PreviewScheduleFrequency.Daily, 40),
+            (PreviewScheduleFrequency.Daily, 40) => (PreviewScheduleFrequency.Daily, 10),
+            _ => (PreviewScheduleFrequency.Off, 20)
+        };
+
+        string exe = Environment.ProcessPath ?? "ClearMyWindows.exe";
+        (_, string msg) = _schedulerManager.ApplySchedule(nextFreq, nextGb, exe, IsDemoMode);
+        UpdateScheduleLabelFromSettings(new PreviewScheduleSettings(nextFreq, nextGb));
+        StatusBannerText = msg;
+    }
+
+    private void UpdateScheduleLabelFromSettings(PreviewScheduleSettings s)
+    {
+        ScheduleButtonLabel = s.Frequency == PreviewScheduleFrequency.Off
+            ? "Preview Schedule: Off"
+            : $"Schedule: {s.Frequency} (< {s.LowStorageThresholdGb} GB alert)";
+    }
+
+    public async Task OpenCustomSpaceLensFolderAsync(string targetFolderPath)
+    {
+        if (string.IsNullOrWhiteSpace(targetFolderPath) || !Directory.Exists(targetFolderPath))
+        {
+            return;
+        }
+
+        CurrentSection = ToolSection.SpaceLens;
+        SectionThemeChanged?.Invoke(CurrentDescriptor);
+        CurrentStage = SectionViewStage.Scanning;
+        ScanningPathSubtitle = targetFolderPath;
+
+        SpaceLensNode root = await _spaceLensScanner.ScanAsync(
+            targetFolderPath,
+            new Progress<string>(p => ScanningPathSubtitle = p));
+        _cachedSpaceLensRoot = root;
+        PresentSpaceLensRoot(root);
     }
 
     private void ExecuteSanitizeClipboardUrls()
@@ -1384,6 +1640,11 @@ public sealed class MainViewModel : ObservableObject
             toClean.Where(vm => !File.Exists(vm.Path) && !Directory.Exists(vm.Path)).Select(vm => vm.Path),
             StringComparer.OrdinalIgnoreCase);
 
+        if (result.DeletedCount > 0)
+        {
+            _historyStore.RecordBatch(CurrentDescriptor.NavTitle, toClean.Select(vm => vm.Item), result);
+        }
+
         _allCurrentChecklistItems.RemoveAll(vm => cleanedPaths.Contains(vm.Path));
         ApplyActiveFilters();
         RecalculateSelectionSummary();
@@ -1525,6 +1786,7 @@ public sealed class MainViewModel : ObservableObject
     private void UpdateResultsVisibilityFlags()
     {
         OnPropertyChanged(nameof(IsChecklistResultsVisible));
+        OnPropertyChanged(nameof(IsMyClutterResultsVisible));
         OnPropertyChanged(nameof(IsShieldPrivacyResultsVisible));
         OnPropertyChanged(nameof(IsApplicationsResultsVisible));
         OnPropertyChanged(nameof(IsSpaceLensResultsVisible));

@@ -117,6 +117,15 @@ public sealed class AIToolsScanner
         // Parallel Agent Git Worktrees (.claude/worktrees, .codex/worktrees, .cursor/worktrees)
         scannedLocations += await ScanAgentWorktreesAsync(worktreeItems, progress, cancellationToken);
 
+        // Developer Project Purge (node_modules, target, .venv, bin/obj — 30+ day dormant default, dirty git locked)
+        ProjectPurgeScanner projectPurge = new(
+            _paths,
+            _exclusions,
+            workspaceRoots: _extraWorkspaceRoots.Count > 0 ? _extraWorkspaceRoots : null,
+            gitDirtyChecker: _gitDirtyChecker);
+        IReadOnlyList<ScanItem> purgeItems = await projectPurge.ScanAsync(progress, maxSearchDepth: 4, cancellationToken);
+        scannedLocations += purgeItems.Count;
+
         List<ScanCategoryGroup> groups = [];
 
         if (assistantCaches.Count > 0)
@@ -155,6 +164,19 @@ public sealed class AIToolsScanner
                 AccentHex = "#F59E0B",
                 IconGlyph = "\uE8AD",
                 Items = worktreeItems.OrderByDescending(i => i.SizeBytes).ToList()
+            });
+        }
+
+        if (purgeItems.Count > 0)
+        {
+            groups.Add(new ScanCategoryGroup
+            {
+                Key = "project-purge",
+                Title = "Developer Project Purge",
+                Description = "Rebuildable node_modules, Cargo target, Python .venv & .NET bin/obj (30+ day dormant projects pre-selected; dirty git repos unchecked).",
+                AccentHex = "#10B981",
+                IconGlyph = "\uE943",
+                Items = purgeItems
             });
         }
 
