@@ -1,3 +1,4 @@
+using ClearMyWindows.Core.Localization;
 using ClearMyWindows.Core.Utilities;
 using ClearMyWindows.Core.VirtualDisks;
 
@@ -65,7 +66,8 @@ public sealed class SystemDataExplainer
 
     public SystemDataExplanationReport Analyze(
         string? systemDriveRootOverride = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        AppLocalizer? localizer = null)
     {
         string driveRoot = systemDriveRootOverride
             ?? Path.GetPathRoot(_paths.WindowsDir)
@@ -214,10 +216,84 @@ public sealed class SystemDataExplainer
 
         List<KnownStorageBugFinding> bugs = DetectKnownBugs(cancellationToken);
 
-        return new SystemDataExplanationReport
+        SystemDataExplanationReport report = new()
         {
             Parts = parts.OrderByDescending(p => p.SizeBytes).ToList(),
             KnownBugs = bugs
+        };
+
+        return localizer is null ? report : LocalizeReport(report, localizer);
+    }
+
+    public static SystemDataExplanationReport LocalizeReport(
+        SystemDataExplanationReport report,
+        AppLocalizer localizer)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        ArgumentNullException.ThrowIfNull(localizer);
+
+        return new SystemDataExplanationReport
+        {
+            Parts = report.Parts.Select(p => LocalizePart(p, localizer)).ToList(),
+            KnownBugs = report.KnownBugs.Select(b => LocalizeBug(b, localizer)).ToList()
+        };
+    }
+
+    public static SystemStorageBreakdownPart LocalizePart(
+        SystemStorageBreakdownPart part,
+        AppLocalizer localizer)
+    {
+        ArgumentNullException.ThrowIfNull(part);
+        ArgumentNullException.ThrowIfNull(localizer);
+
+        string? slug = part.Id switch
+        {
+            "sys-hiberfil" or "demo-sys-hiber" => "hiberfil",
+            "sys-pagefile" or "demo-sys-pagefile" => "pagefile",
+            "sys-windows-old" or "demo-sys-old" => "windows_old",
+            "sys-vhdx" or "demo-sys-vhdx" => "vhdx",
+            "sys-delivery-opt" => "delivery_opt",
+            "sys-winsxs" => "winsxs",
+            "sys-driverstore" => "driverstore",
+            _ => null
+        };
+
+        if (slug is null)
+        {
+            return part;
+        }
+
+        return part with
+        {
+            Title = localizer[$"SysPart_{slug}_Title"],
+            PlainEnglishExplanation = localizer[$"SysPart_{slug}_Explain"],
+            RecommendedAction = localizer[$"SysPart_{slug}_Action"]
+        };
+    }
+
+    public static KnownStorageBugFinding LocalizeBug(
+        KnownStorageBugFinding bug,
+        AppLocalizer localizer)
+    {
+        ArgumentNullException.ThrowIfNull(bug);
+        ArgumentNullException.ThrowIfNull(localizer);
+
+        string formattedSize = ByteFormatter.Format(bug.SizeBytes);
+        return bug.BugId switch
+        {
+            "win11-cam-db-wal-bloat" => bug with
+            {
+                Title = localizer.Format("SysBug_cam_wal_TitleFormat", formattedSize),
+                PlainEnglishDiagnosis = localizer.Format("SysBug_cam_wal_DiagFormat", formattedSize),
+                SafeRemediationAdvice = localizer["SysBug_cam_wal_Advice"]
+            },
+            "win-cbs-makecab-temp-loop" => bug with
+            {
+                Title = localizer["SysBug_cbs_Title"],
+                PlainEnglishDiagnosis = localizer.Format("SysBug_cbs_DiagFormat", formattedSize),
+                SafeRemediationAdvice = localizer["SysBug_cbs_Advice"]
+            },
+            _ => bug
         };
     }
 

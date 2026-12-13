@@ -2,6 +2,10 @@ using System.Buffers.Binary;
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
+using ClearMyWindows.Core.Demo;
+using ClearMyWindows.Core.Diagnostics;
 using ClearMyWindows.Core.Hygiene;
 using ClearMyWindows.Core.Integration;
 using ClearMyWindows.Core.Localization;
@@ -350,6 +354,190 @@ public sealed class Wave3CapabilitiesTests
             detectedCultureOverride: new CultureInfo("fr-FR"));
         Assert.Equal("ja", reloaded.CurrentLanguage);
         Assert.True(reloaded.HasExplicitUserOverride);
+    }
+
+    [Fact]
+    public void WholeAppLocalization_EnforcesSixLanguageKeyParity_ProseDifferentiation_DynamicCoreLocalization_AndXamlBindingAudit()
+    {
+        string[] locales = ["en", "es", "de", "fr", "ja", "zh-Hans"];
+        HashSet<string> allowedSingleWordCognates = new(StringComparer.Ordinal)
+        {
+            "Badge_Demo",
+            "Nav_Applications",
+            "Nav_Exclusions"
+        };
+
+        Regex placeholderRegex = new(@"\{(\d+)(?:[^}]*)\}", RegexOptions.CultureInvariant);
+
+        IReadOnlyCollection<string> enKeys = AppLocalizer.GetKeysForLocale("en");
+        Assert.True(enKeys.Count >= 400, $"Expected >= 400 localized keys in catalog, found {enKeys.Count}.");
+
+        // 1. Verify strict 100% key parity, non-empty values, format-placeholder parity, and prose differentiation
+        foreach (string locale in locales)
+        {
+            IReadOnlyCollection<string> localeKeys = AppLocalizer.GetKeysForLocale(locale);
+            Assert.Equal(enKeys.Count, localeKeys.Count);
+            Assert.Empty(enKeys.Except(localeKeys, StringComparer.Ordinal));
+            Assert.Empty(localeKeys.Except(enKeys, StringComparer.Ordinal));
+
+            foreach (string key in enKeys)
+            {
+                Assert.True(
+                    AppLocalizer.HasKeyInLocale(key, locale),
+                    $"Locale '{locale}' is missing non-empty translation for key '{key}'.");
+
+                string enVal = AppLocalizer.Translate(key, "en");
+                string locVal = AppLocalizer.Translate(key, locale);
+                Assert.False(string.IsNullOrWhiteSpace(locVal));
+
+                HashSet<string> enPlaceholders = placeholderRegex.Matches(enVal).Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
+                HashSet<string> locPlaceholders = placeholderRegex.Matches(locVal).Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
+                Assert.True(
+                    enPlaceholders.SetEquals(locPlaceholders),
+                    $"Format placeholder mismatch for key '{key}' in locale '{locale}'.");
+
+                if (locale != "en" && !allowedSingleWordCognates.Contains(key))
+                {
+                    Assert.False(
+                        string.Equals(enVal, locVal, StringComparison.Ordinal),
+                        $"Non-English locale '{locale}' must differ from English for prose key '{key}' ('{locVal}').");
+                }
+            }
+        }
+
+        // 2. Automated XAML audit: verify every Path=[KeyName] in every .xaml file exists in all 6 locales
+        //    and zero hardcoded English UI attributes remain outside brand/shortcut literals
+        string repoRoot = LocateRepositoryRoot();
+        string appDir = Path.Combine(repoRoot, "src", "ClearMyWindows.App");
+        string[] xamlFiles = Directory.GetFiles(appDir, "*.xaml", SearchOption.AllDirectories);
+        Assert.True(xamlFiles.Length >= 4, $"Expected at least 4 XAML files under '{appDir}'.");
+
+        Regex xamlKeyBindingRegex = new(@"Path=\[([A-Za-z0-9_]+)\]", RegexOptions.CultureInvariant);
+        HashSet<string> discoveredXamlKeys = new(StringComparer.Ordinal);
+        HashSet<string> allowedLiteralValues = new(StringComparer.Ordinal)
+        {
+            "ClearMyWindows",
+            "Ctrl+,"
+        };
+        string[] auditedAttributes = ["Text", "Content", "Header", "ToolTip"];
+
+        foreach (string xamlFile in xamlFiles)
+        {
+            string rawXaml = File.ReadAllText(xamlFile);
+            XDocument parsedXml = XDocument.Load(xamlFile);
+            Assert.NotNull(parsedXml.Root);
+
+            foreach (Match match in xamlKeyBindingRegex.Matches(rawXaml))
+            {
+                string keyName = match.Groups[1].Value;
+                discoveredXamlKeys.Add(keyName);
+
+                foreach (string locale in locales)
+                {
+                    Assert.True(
+                        AppLocalizer.HasKeyInLocale(keyName, locale),
+                        $"XAML file '{Path.GetFileName(xamlFile)}' references missing AppLocalizer key '[{keyName}]' for locale '{locale}'.");
+                }
+            }
+
+            foreach (XElement element in parsedXml.Descendants())
+            {
+                foreach (string attrName in auditedAttributes)
+                {
+                    string? val = element.Attribute(attrName)?.Value;
+                    if (string.IsNullOrWhiteSpace(val))
+                    {
+                        continue;
+                    }
+
+                    string trimmed = val.Trim();
+                    if (trimmed.StartsWith('{') || allowedLiteralValues.Contains(trimmed))
+                    {
+                        continue;
+                    }
+
+                    bool hasAsciiLetters = trimmed.Any(ch => (ch is >= 'A' and <= 'Z') || (ch is >= 'a' and <= 'z'));
+                    Assert.False(
+                        hasAsciiLetters,
+                        $"Hardcoded English UI string '{trimmed}' found in {Path.GetFileName(xamlFile)} (<{element.Name.LocalName} {attrName}=\"...\">).");
+                }
+            }
+        }
+
+        Assert.True(discoveredXamlKeys.Count >= 40, $"Expected >= 40 distinct localized XAML keys, found {discoveredXamlKeys.Count}.");
+
+        // 3. Verify live dynamic re-localization of Debloat rules, SystemDataExplainer buckets/bugs, and ScanCategoryGroups
+        using TempTestSandbox sandbox = new();
+        EnvironmentPaths paths = EnvironmentPaths.CreateForRoot(sandbox.RootPath);
+        AppLocalizer sandboxLocalizer = new(
+            paths: paths,
+            settingsFilePath: Path.Combine(sandbox.RootPath, "loc-dynamic.json"),
+            detectedCultureOverride: new CultureInfo("en-US"));
+
+        IReadOnlyList<DebloatRuleStatus> enDebloat = DemoData.GetDebloatDemoStatuses()
+            .Select(r => WindowsDebloatManager.LocalizeRuleStatus(r, sandboxLocalizer))
+            .ToList();
+        SystemDataExplanationReport enSys = SystemDataExplainer.LocalizeReport(
+            DemoData.GetSystemExplanationDemoReport(),
+            sandboxLocalizer);
+        List<ScanCategoryGroup> allDemoGroups =
+        [
+            .. DemoData.GetSmartCareReport().Groups,
+            .. DemoData.GetAIToolsReport().Groups,
+            .. DemoData.GetMyClutterReport().Groups
+        ];
+
+        foreach (string nonEnLocale in locales.Where(l => l != "en"))
+        {
+            Assert.True(sandboxLocalizer.SetLanguage(nonEnLocale, persistOverride: false));
+
+            foreach (DebloatRuleStatus rawRule in DemoData.GetDebloatDemoStatuses())
+            {
+                DebloatRuleStatus localizedRule = WindowsDebloatManager.LocalizeRuleStatus(rawRule, sandboxLocalizer);
+                DebloatRuleStatus englishRule = enDebloat.First(r => r.Id == rawRule.Id);
+                Assert.NotEqual(englishRule.Title, localizedRule.Title);
+                Assert.NotEqual(englishRule.Description, localizedRule.Description);
+                Assert.NotEqual(englishRule.SafetyReason, localizedRule.SafetyReason);
+            }
+
+            SystemDataExplanationReport localizedSys = SystemDataExplainer.LocalizeReport(
+                DemoData.GetSystemExplanationDemoReport(),
+                sandboxLocalizer);
+            for (int i = 0; i < enSys.Parts.Count; i++)
+            {
+                Assert.NotEqual(enSys.Parts[i].Title, localizedSys.Parts[i].Title);
+                Assert.NotEqual(enSys.Parts[i].PlainEnglishExplanation, localizedSys.Parts[i].PlainEnglishExplanation);
+                Assert.NotEqual(enSys.Parts[i].RecommendedAction, localizedSys.Parts[i].RecommendedAction);
+            }
+
+            Assert.Contains("KB5095093", localizedSys.KnownBugs[0].SafeRemediationAdvice, StringComparison.OrdinalIgnoreCase);
+            Assert.NotEqual(enSys.KnownBugs[0].SafeRemediationAdvice, localizedSys.KnownBugs[0].SafeRemediationAdvice);
+
+            foreach (ScanCategoryGroup group in allDemoGroups)
+            {
+                Assert.NotEqual(group.Title, group.GetLocalizedTitle(sandboxLocalizer));
+                Assert.NotEqual(group.Description, group.GetLocalizedDescription(sandboxLocalizer));
+            }
+        }
+    }
+
+    private static string LocateRepositoryRoot()
+    {
+        string[] startCandidates = [AppContext.BaseDirectory, Directory.GetCurrentDirectory()];
+        foreach (string start in startCandidates)
+        {
+            DirectoryInfo? cur = new(start);
+            while (cur is not null)
+            {
+                if (File.Exists(Path.Combine(cur.FullName, "ClearMyWindows.sln")))
+                {
+                    return cur.FullName;
+                }
+                cur = cur.Parent;
+            }
+        }
+
+        throw new DirectoryNotFoundException("Could not locate ClearMyWindows.sln repository root.");
     }
 
     private static void WriteSyntheticRgbPng(

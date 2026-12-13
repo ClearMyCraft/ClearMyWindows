@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using Microsoft.Win32;
+using ClearMyWindows.Core.Localization;
 using ClearMyWindows.Core.Safety;
 
 namespace ClearMyWindows.App.Windows;
@@ -15,12 +16,21 @@ public partial class ExclusionsWindow : Window
     {
         InitializeComponent();
         _store = store;
-        StorageLocationText.Text = $"Saved in {_store.StorageFilePath}";
+        UpdateLocalizedFooter();
+        AppLocalizer.Instance.LanguageChanged += OnLanguageChanged;
+        Closed += (_, _) => AppLocalizer.Instance.LanguageChanged -= OnLanguageChanged;
         MouseLeftButtonDown += (_, _) =>
         {
             try { DragMove(); } catch { }
         };
         RefreshRules();
+    }
+
+    private void OnLanguageChanged(string _) => UpdateLocalizedFooter();
+
+    private void UpdateLocalizedFooter()
+    {
+        StorageLocationText.Text = AppLocalizer.Instance.Format("Excl_SavedInFormat", _store.StorageFilePath);
     }
 
     private void RefreshRules()
@@ -34,7 +44,7 @@ public partial class ExclusionsWindow : Window
     {
         OpenFolderDialog dialog = new()
         {
-            Title = "Choose folder to exclude from ClearMyWindows"
+            Title = AppLocalizer.Instance["Excl_DialogTitle"]
         };
 
         if (dialog.ShowDialog(this) == true && !string.IsNullOrWhiteSpace(dialog.FolderName))

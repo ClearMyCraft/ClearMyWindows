@@ -1,3 +1,5 @@
+using ClearMyWindows.Core.Localization;
+
 namespace ClearMyWindows.Core.Models;
 
 public enum ToolSection
@@ -50,6 +52,12 @@ public sealed record ScanCategoryGroup
     public long ReclaimableBytes => Items.Where(i => !i.IsReadOnly).Sum(i => i.SizeBytes);
     public long DefaultSelectedBytes => Items.Where(i => !i.IsReadOnly && i.IsSelectedByDefault).Sum(i => i.SizeBytes);
     public long ReadOnlyBytes => Items.Where(i => i.IsReadOnly).Sum(i => i.SizeBytes);
+
+    public string GetLocalizedTitle(AppLocalizer localizer) =>
+        localizer.LocalizeCategoryTitle(Key, Title);
+
+    public string GetLocalizedDescription(AppLocalizer localizer) =>
+        localizer.LocalizeCategoryDescription(Key, Description);
 }
 
 public sealed record ScanReport

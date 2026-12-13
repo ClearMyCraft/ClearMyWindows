@@ -88,7 +88,7 @@
                             Margin="10,0,0,0"
                             VerticalAlignment="Center"
                             Visibility="{Binding IsDemoMode, Converter={StaticResource BoolToVis}}">
-                        <TextBlock Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Badge_Demo]}"
+                        <TextBlock Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Badge_Demo], Mode=OneWay}"
                                    FontSize="10"
                                    FontWeight="Bold"
                                    Foreground="#E9D5FF" />
@@ -128,18 +128,18 @@
                               Height="28"
                               Margin="0,0,8,0"
                               VerticalAlignment="Center"
-                              ToolTip="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Header_LanguageTooltip]}" />
+                              ToolTip="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Header_LanguageTooltip], Mode=OneWay}" />
                     <Button Content="&#xE921;"
-                            ToolTip="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Tooltip_Minimize]}"
+                            ToolTip="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Tooltip_Minimize], Mode=OneWay}"
                             Style="{StaticResource CaptionButtonStyle}"
                             Click="OnMinimizeWindowClick" />
                     <Button Content="&#xE922;"
-                            ToolTip="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Tooltip_Maximize]}"
+                            ToolTip="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Tooltip_Maximize], Mode=OneWay}"
                             Style="{StaticResource CaptionButtonStyle}"
                             Margin="2,0"
                             Click="OnMaximizeWindowClick" />
                     <Button Content="&#xE8BB;"
-                            ToolTip="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Tooltip_Close]}"
+                            ToolTip="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Tooltip_Close], Mode=OneWay}"
                             Style="{StaticResource CloseCaptionButtonStyle}"
                             Click="OnCloseWindowClick" />
                 </StackPanel>
@@ -252,7 +252,7 @@
                                                            Width="22"
                                                            Foreground="#A5B4FC"
                                                            VerticalAlignment="Center" />
-                                                <TextBlock Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Nav_SystemHistory]}"
+                                                <TextBlock Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Nav_SystemHistory], Mode=OneWay}"
                                                            FontSize="13"
                                                            FontWeight="Medium"
                                                            Foreground="{StaticResource TextSecondaryBrush}"
@@ -290,7 +290,7 @@
                                                                Width="22"
                                                                Foreground="#94A3B8"
                                                                VerticalAlignment="Center" />
-                                                    <TextBlock Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Nav_Exclusions]}"
+                                                    <TextBlock Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Nav_Exclusions], Mode=OneWay}"
                                                                FontSize="13"
                                                                FontWeight="Medium"
                                                                Foreground="{StaticResource TextSecondaryBrush}"
@@ -501,7 +501,7 @@
                                            VerticalAlignment="Center" />
                             </Grid>
 
-                            <TextBlock Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Scanning_Title]}"
+                            <TextBlock Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Scanning_Title], Mode=OneWay}"
                                        FontSize="25"
                                        FontWeight="SemiBold"
                                        HorizontalAlignment="Center" />
@@ -537,7 +537,7 @@
                                                  Fill="#BE123C"
                                                  Stroke="#88FDA4AF"
                                                  StrokeThickness="1.5" />
-                                        <TextBlock Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Btn_Stop]}"
+                                        <TextBlock Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Btn_Stop], Mode=OneWay}"
                                                    FontSize="13.5"
                                                    FontWeight="Bold"
                                                    Foreground="#FFFFFF"
@@ -628,7 +628,7 @@
                                                      CaretBrush="#FFFFFF"
                                                      FontSize="12.5"
                                                      VerticalContentAlignment="Center" />
-                                            <TextBlock Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Search_Placeholder]}"
+                                            <TextBlock Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Search_Placeholder], Mode=OneWay}"
                                                        FontSize="12"
                                                        Foreground="{StaticResource TextMutedBrush}"
                                                        VerticalAlignment="Center"
@@ -648,13 +648,13 @@
                                     </Grid>
                                 </Border>
 
-                                <Button Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Btn_SqueezePhotos]}"
+                                <Button Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Btn_SqueezePhotos], Mode=OneWay}"
                                         Style="{StaticResource GlassPillButtonStyle}"
                                         Margin="0,0,10,0"
                                         Command="{Binding SqueezeMediaFilesCommand}"
                                         Visibility="{Binding IsMyClutterResultsVisible, Converter={StaticResource BoolToVis}}" />
 
-                                <CheckBox Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Chk_RecycleBin]}"
+                                <CheckBox Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Chk_RecycleBin], Mode=OneWay}"
                                           IsChecked="{Binding UseRecycleBin}"
                                           Style="{StaticResource AuroraCheckBoxStyle}"
                                           FontSize="12.5"
@@ -662,7 +662,7 @@
                                           Margin="0,0,12,0"
                                           Visibility="{Binding IsBottomCleanBarVisible, Converter={StaticResource BoolToVis}}" />
 
-                                <Button Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Btn_Rescan]}"
+                                <Button Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Btn_Rescan], Mode=OneWay}"
                                         Style="{StaticResource GlassPillButtonStyle}"
                                         Command="{Binding StartScanCommand}" />
                             </StackPanel>
@@ -770,9 +770,9 @@
                                                     Tag="{Binding Path}">
                                                 <Border.ContextMenu>
                                                     <ContextMenu>
-                                                        <MenuItem Header="Show in Explorer" Click="OnContextRevealClick" />
-                                                        <MenuItem Header="Copy Path" Click="OnContextCopyPathClick" />
-                                                        <MenuItem Header="Add to Exclusions" Click="OnContextAddExclusionClick" />
+                                                        <MenuItem Header="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Menu_ShowInExplorer], Mode=OneWay}" Click="OnContextRevealClick" />
+                                                        <MenuItem Header="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Menu_CopyPath], Mode=OneWay}" Click="OnContextCopyPathClick" />
+                                                        <MenuItem Header="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Menu_AddToExclusions], Mode=OneWay}" Click="OnContextAddExclusionClick" />
                                                     </ContextMenu>
                                                 </Border.ContextMenu>
                                                 <Grid>
@@ -856,7 +856,7 @@
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="*" />
                                     </Grid.RowDefinitions>
-                                    <TextBlock Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Apps_OrphanedHeader]}"
+                                    <TextBlock Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Apps_OrphanedHeader], Mode=OneWay}"
                                                FontSize="14"
                                                FontWeight="SemiBold"
                                                Margin="4,0,0,10" />
@@ -873,9 +873,9 @@
                                                             Tag="{Binding Path}">
                                                         <Border.ContextMenu>
                                                             <ContextMenu>
-                                                                <MenuItem Header="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Menu_ShowInExplorer]}" Click="OnContextRevealClick" />
-                                                                <MenuItem Header="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Menu_CopyPath]}" Click="OnContextCopyPathClick" />
-                                                                <MenuItem Header="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Menu_AddToExclusions]}" Click="OnContextAddExclusionClick" />
+                                                                <MenuItem Header="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Menu_ShowInExplorer], Mode=OneWay}" Click="OnContextRevealClick" />
+                                                                <MenuItem Header="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Menu_CopyPath], Mode=OneWay}" Click="OnContextCopyPathClick" />
+                                                                <MenuItem Header="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Menu_AddToExclusions], Mode=OneWay}" Click="OnContextAddExclusionClick" />
                                                             </ContextMenu>
                                                         </Border.ContextMenu>
                                                         <Grid>
@@ -935,7 +935,7 @@
                                         </Grid.ColumnDefinitions>
 
                                         <Button Grid.Column="0"
-                                                Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Apps_TabInstalled]}"
+                                                Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Apps_TabInstalled], Mode=OneWay}"
                                                 Style="{StaticResource GlassPillButtonStyle}"
                                                 Padding="12,5"
                                                 FontSize="12"
@@ -943,7 +943,7 @@
                                                 Command="{Binding ShowInstalledAppsTabCommand}" />
 
                                         <Button Grid.Column="1"
-                                                Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Apps_TabUpdates]}"
+                                                Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Apps_TabUpdates], Mode=OneWay}"
                                                 Style="{StaticResource GlassPillButtonStyle}"
                                                 Background="#2A6366F1"
                                                 BorderBrush="#66818CF8"
@@ -959,7 +959,7 @@
                                                 CornerRadius="7"
                                                 Padding="8,3"
                                                 VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Badge_OfflineOptIn]}"
+                                            <TextBlock Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Badge_OfflineOptIn], Mode=OneWay}"
                                                        FontSize="9.5"
                                                        FontWeight="Bold"
                                                        Foreground="#6EE7B7" />
@@ -982,8 +982,8 @@
                                                             Tag="{Binding Path}">
                                                         <Border.ContextMenu>
                                                             <ContextMenu>
-                                                                <MenuItem Header="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Menu_ShowInExplorer]}" Click="OnContextRevealClick" />
-                                                                <MenuItem Header="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Menu_CopyPath]}" Click="OnContextCopyPathClick" />
+                                                                <MenuItem Header="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Menu_ShowInExplorer], Mode=OneWay}" Click="OnContextRevealClick" />
+                                                                <MenuItem Header="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Menu_CopyPath], Mode=OneWay}" Click="OnContextCopyPathClick" />
                                                             </ContextMenu>
                                                         </Border.ContextMenu>
                                                         <Grid>
@@ -1025,7 +1025,7 @@
                                                                        VerticalAlignment="Center"
                                                                        Margin="0,0,10,0" />
                                                             <Button Grid.Column="2"
-                                                                    Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Btn_Uninstall]}"
+                                                                    Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Btn_Uninstall], Mode=OneWay}"
                                                                     Style="{StaticResource GlassPillButtonStyle}"
                                                                     Padding="11,5"
                                                                     FontSize="11.5"
@@ -1056,7 +1056,7 @@
                                                 Padding="12,10"
                                                 Margin="0,0,0,8">
                                             <StackPanel>
-                                                <CheckBox Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Updater_OptInSwitch]}"
+                                                <CheckBox Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Updater_OptInSwitch], Mode=OneWay}"
                                                           IsChecked="{Binding IsWingetOptInEnabled, Mode=TwoWay}"
                                                           Style="{StaticResource AuroraCheckBoxStyle}"
                                                           FontSize="12"
@@ -1072,7 +1072,7 @@
 
                                         <!-- Updater Action Buttons -->
                                         <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,8">
-                                            <Button Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Updater_CheckWithoutInstalling]}"
+                                            <Button Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Updater_CheckWithoutInstalling], Mode=OneWay}"
                                                     Style="{StaticResource GlassPillButtonStyle}"
                                                     Background="#2E6366F1"
                                                     BorderBrush="#77818CF8"
@@ -1080,7 +1080,7 @@
                                                     FontSize="11.5"
                                                     Margin="0,0,8,0"
                                                     Command="{Binding CheckWingetUpdatesCommand}" />
-                                            <Button Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Updater_UpgradeSelected]}"
+                                            <Button Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Updater_UpgradeSelected], Mode=OneWay}"
                                                     Style="{StaticResource GlassPillButtonStyle}"
                                                     Background="#2810B981"
                                                     BorderBrush="#6634D399"
@@ -1088,7 +1088,7 @@
                                                     FontSize="11.5"
                                                     Margin="0,0,8,0"
                                                     Command="{Binding UpgradeSelectedWingetCommand}" />
-                                            <Button Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Updater_CopyCommand]}"
+                                            <Button Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Updater_CopyCommand], Mode=OneWay}"
                                                     Style="{StaticResource GlassPillButtonStyle}"
                                                     Padding="11,5"
                                                     FontSize="11.5"
@@ -1151,7 +1151,7 @@
                                                                            VerticalAlignment="Center"
                                                                            Margin="0,0,10,0" />
                                                                 <Button Grid.Column="3"
-                                                                        Content="Copy CLI"
+                                                                        Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Btn_CopyCli], Mode=OneWay}"
                                                                         Style="{StaticResource GlassPillButtonStyle}"
                                                                         Padding="9,4"
                                                                         FontSize="10.5"
@@ -1191,7 +1191,7 @@
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
-                                    <Button Content="← Up One Level"
+                                    <Button Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[SpaceLens_UpOneLevel], Mode=OneWay}"
                                             Style="{StaticResource GlassPillButtonStyle}"
                                             Padding="12,5"
                                             FontSize="12"
@@ -1223,9 +1223,9 @@
                                                         Tag="{Binding Path}">
                                                     <Border.ContextMenu>
                                                         <ContextMenu>
-                                                            <MenuItem Header="Show in Explorer" Click="OnContextRevealClick" />
-                                                            <MenuItem Header="Copy Path" Click="OnContextCopyPathClick" />
-                                                            <MenuItem Header="Add to Exclusions" Click="OnContextAddExclusionClick" />
+                                                            <MenuItem Header="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Menu_ShowInExplorer], Mode=OneWay}" Click="OnContextRevealClick" />
+                                                            <MenuItem Header="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Menu_CopyPath], Mode=OneWay}" Click="OnContextCopyPathClick" />
+                                                            <MenuItem Header="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Menu_AddToExclusions], Mode=OneWay}" Click="OnContextAddExclusionClick" />
                                                         </ContextMenu>
                                                     </Border.ContextMenu>
                                                     <Grid>
@@ -1292,7 +1292,7 @@
                                                                    Margin="0,0,10,0" />
 
                                                         <Button Grid.Column="5"
-                                                                Content="Drill In →"
+                                                                Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[SpaceLens_DrillIn], Mode=OneWay}"
                                                                 Style="{StaticResource GlassPillButtonStyle}"
                                                                 Padding="10,4"
                                                                 FontSize="11.5"
@@ -1331,7 +1331,7 @@
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="*" />
                                     </Grid.RowDefinitions>
-                                    <TextBlock Text="Windows Startup Entries (Registry Run &amp; Startup Folder)"
+                                    <TextBlock Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Perf_StartupHeader], Mode=OneWay}"
                                                FontSize="14"
                                                FontWeight="SemiBold"
                                                Margin="4,0,0,10" />
@@ -1348,7 +1348,7 @@
                                                             Tag="{Binding Command}">
                                                         <Border.ContextMenu>
                                                             <ContextMenu>
-                                                                <MenuItem Header="Copy Command" Click="OnContextCopyPathClick" />
+                                                                <MenuItem Header="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Menu_CopyCommand], Mode=OneWay}" Click="OnContextCopyPathClick" />
                                                             </ContextMenu>
                                                         </Border.ContextMenu>
                                                         <Grid>
@@ -1409,7 +1409,7 @@
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="*" />
                                     </Grid.RowDefinitions>
-                                    <TextBlock Text="Live Memory &amp; CPU Consumers"
+                                    <TextBlock Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Perf_LiveConsumersHeader], Mode=OneWay}"
                                                FontSize="14"
                                                FontWeight="SemiBold"
                                                Margin="4,0,0,10" />
@@ -1520,7 +1520,7 @@
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
 
-                                        <TextBlock Text="Windows 'System &amp; Reserved' Storage Explainer"
+                                        <TextBlock Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Sys_ExplainerHeader], Mode=OneWay}"
                                                    FontSize="13.5"
                                                    FontWeight="SemiBold"
                                                    Margin="2,0,0,8" />
@@ -1572,7 +1572,7 @@
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
 
-                                        <TextBlock Text="Guided WSL2 &amp; Docker .vhdx Compactor (VirtDisk.dll)"
+                                        <TextBlock Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Sys_VhdxHeader], Mode=OneWay}"
                                                    FontSize="13.5"
                                                    FontWeight="SemiBold"
                                                    Margin="2,0,0,8" />
@@ -1609,7 +1609,7 @@
                                                                        VerticalAlignment="Center"
                                                                        Margin="0,0,10,0" />
                                                             <Button Grid.Column="2"
-                                                                    Content="Compact"
+                                                                    Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Btn_Compact], Mode=OneWay}"
                                                                     Style="{StaticResource GlassPillButtonStyle}"
                                                                     Padding="11,4"
                                                                     FontSize="11.5"
@@ -1639,7 +1639,7 @@
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Text="Cleanup History, Trends &amp; Preview Scheduler"
+                                            <TextBlock Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Sys_HistoryHeader], Mode=OneWay}"
                                                        FontSize="13.5"
                                                        FontWeight="SemiBold"
                                                        VerticalAlignment="Center" />
@@ -1652,19 +1652,19 @@
                                         </Grid>
 
                                         <StackPanel Orientation="Horizontal" Margin="2,0,0,10">
-                                            <Button Content="Export .txt Audit Log"
+                                            <Button Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Btn_ExportAuditLog], Mode=OneWay}"
                                                     Style="{StaticResource GlassPillButtonStyle}"
                                                     Padding="11,4"
                                                     FontSize="11"
                                                     Margin="0,0,8,0"
                                                     Command="{Binding ExportHistoryLogCommand}" />
-                                            <Button Content="Open Recycle Bin"
+                                            <Button Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Btn_OpenRecycleBin], Mode=OneWay}"
                                                     Style="{StaticResource GlassPillButtonStyle}"
                                                     Padding="11,4"
                                                     FontSize="11"
                                                     Margin="0,0,8,0"
                                                     Command="{Binding OpenRecycleBinFolderCommand}" />
-                                            <Button Content="Empty Bin"
+                                            <Button Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Btn_EmptyBin], Mode=OneWay}"
                                                     Style="{StaticResource GlassPillButtonStyle}"
                                                     Padding="11,4"
                                                     FontSize="11"
@@ -1741,12 +1741,12 @@
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Text="DriverStore Packages (pnputil · Latest Locked)"
+                                            <TextBlock Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Sys_DriverStoreHeader], Mode=OneWay}"
                                                        FontSize="13.5"
                                                        FontWeight="SemiBold"
                                                        VerticalAlignment="Center" />
                                             <Button Grid.Column="1"
-                                                    Content="Remove Superseded"
+                                                    Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Btn_RemoveSuperseded], Mode=OneWay}"
                                                     Style="{StaticResource GlassPillButtonStyle}"
                                                     Padding="11,4"
                                                     FontSize="11"
@@ -1847,12 +1847,12 @@
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Text="Browser Notification Permissions"
+                                            <TextBlock Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Shield_BrowserPushHeader], Mode=OneWay}"
                                                        FontSize="13.5"
                                                        FontWeight="SemiBold"
                                                        VerticalAlignment="Center" />
                                             <Button Grid.Column="1"
-                                                    Content="Block Selected Push Sites"
+                                                    Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Btn_BlockSelectedPush], Mode=OneWay}"
                                                     Style="{StaticResource GlassPillButtonStyle}"
                                                     Background="#2810B981"
                                                     BorderBrush="#6634D399"
@@ -1930,12 +1930,12 @@
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Text="Orphaned Explorer Context-Menu Ghosts"
+                                            <TextBlock Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Shield_ContextGhostsHeader], Mode=OneWay}"
                                                        FontSize="13.5"
                                                        FontWeight="SemiBold"
                                                        VerticalAlignment="Center" />
                                             <Button Grid.Column="1"
-                                                    Content="Remove Ghosts"
+                                                    Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Btn_RemoveGhosts], Mode=OneWay}"
                                                     Style="{StaticResource GlassPillButtonStyle}"
                                                     Padding="11,4"
                                                     FontSize="11.5"
@@ -2006,12 +2006,12 @@
                                                 <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Text="Copilot, Recall &amp; Win11 Debloat (HKCU)"
+                                            <TextBlock Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Shield_DebloatHeader], Mode=OneWay}"
                                                        FontSize="13.5"
                                                        FontWeight="SemiBold"
                                                        VerticalAlignment="Center" />
                                             <Button Grid.Column="1"
-                                                    Content="Re-apply Drifted"
+                                                    Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Btn_ReapplyDrifted], Mode=OneWay}"
                                                     Style="{StaticResource GlassPillButtonStyle}"
                                                     Background="#33F59E0B"
                                                     BorderBrush="#77FBBF24"
@@ -2021,7 +2021,7 @@
                                                     Command="{Binding ReapplyDriftedDebloatCommand}"
                                                     Visibility="{Binding HasDriftedDebloatRules, Converter={StaticResource BoolToVis}}" />
                                             <Button Grid.Column="2"
-                                                    Content="Restore Snapshot"
+                                                    Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Btn_RestoreSnapshot], Mode=OneWay}"
                                                     Style="{StaticResource GlassPillButtonStyle}"
                                                     Padding="11,4"
                                                     FontSize="11.5"
@@ -2068,7 +2068,7 @@
                                                                         Padding="7,2"
                                                                         VerticalAlignment="Center"
                                                                         Visibility="{Binding HasDrifted, Converter={StaticResource BoolToVis}}">
-                                                                    <TextBlock Text="Drifted"
+                                                                    <TextBlock Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Badge_Drifted], Mode=OneWay}"
                                                                                FontSize="10"
                                                                                FontWeight="SemiBold"
                                                                                Foreground="#FCD34D" />
@@ -2090,26 +2090,26 @@
                                         CornerRadius="16"
                                         Padding="14,12">
                                     <StackPanel>
-                                        <TextBlock Text="Metadata Scrubber, URL Sanitizer &amp; Explorer Integration"
+                                        <TextBlock Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Shield_PrivacyToolsHeader], Mode=OneWay}"
                                                    FontSize="13.5"
                                                    FontWeight="SemiBold" />
-                                        <TextBlock Text="Strip EXIF/GPS from JPEG/PNG/WebP and author tags from .docx/.xlsx/.pptx, or scrub utm_* / fbclid / gclid links."
+                                        <TextBlock Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Shield_PrivacyToolsSubtitle], Mode=OneWay}"
                                                    FontSize="11.5"
                                                    Foreground="{StaticResource TextSecondaryBrush}"
                                                    TextWrapping="Wrap"
                                                    Margin="0,3,0,8" />
                                         <StackPanel Orientation="Horizontal" Margin="0,0,0,9">
-                                            <Button Content="Scrub File Metadata…"
+                                            <Button Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Btn_ScrubMetadata], Mode=OneWay}"
                                                     Style="{StaticResource GlassPillButtonStyle}"
                                                     Margin="0,0,10,0"
                                                     Command="{Binding ScrubMetadataFilesCommand}" />
-                                            <Button Content="Clean Clipboard URLs"
+                                            <Button Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Btn_CleanClipboardUrls], Mode=OneWay}"
                                                     Style="{StaticResource GlassPillButtonStyle}"
                                                     Background="#2810B981"
                                                     BorderBrush="#6634D399"
                                                     Command="{Binding SanitizeClipboardUrlsCommand}" />
                                         </StackPanel>
-                                        <CheckBox Content="Show 'Scan Folder with ClearMyWindows' in Explorer right-click menu (HKCU opt-in)"
+                                        <CheckBox Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Chk_ExplorerContextMenu], Mode=OneWay}"
                                                   IsChecked="{Binding IsExplorerMenuEnabled, Mode=TwoWay}"
                                                   Style="{StaticResource AuroraCheckBoxStyle}"
                                                   FontSize="11.5"
@@ -2139,7 +2139,7 @@
                                            VerticalAlignment="Center"
                                            TextTrimming="CharacterEllipsis" />
                                 <Button Grid.Column="1"
-                                        Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Btn_Dismiss]}"
+                                        Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Btn_Dismiss], Mode=OneWay}"
                                         Style="{StaticResource GlassPillButtonStyle}"
                                         Padding="10,3"
                                         FontSize="11"

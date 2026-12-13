@@ -179,24 +179,36 @@ public static class SectionThemeCatalog
 
     private static SectionVisualDescriptor LocalizeDescriptor(SectionVisualDescriptor baseDesc, AppLocalizer loc)
     {
-        (string navKey, string titleKey, string subKey, string verbKey) = baseDesc.Section switch
+        (string navKey, string titleKey, string subKey, string verbKey, string featPrefix) = baseDesc.Section switch
         {
-            ToolSection.SmartCare => ("Nav_SmartCare", "Hero_SmartCare_Title", "Hero_SmartCare_Subtitle", "Verb_Scan"),
-            ToolSection.AITools => ("Nav_AITools", "Hero_AITools_Title", "Hero_AITools_Subtitle", "Verb_Scan"),
-            ToolSection.ShieldPrivacy => ("Nav_ShieldPrivacy", "Hero_ShieldPrivacy_Title", "Hero_ShieldPrivacy_Subtitle", "Verb_Audit"),
-            ToolSection.Applications => ("Nav_Applications", "Hero_Applications_Title", "Hero_Applications_Subtitle", "Verb_Scan"),
-            ToolSection.SpaceLens => ("Nav_SpaceLens", "Hero_SpaceLens_Title", "Hero_SpaceLens_Subtitle", "Verb_MapDrive"),
-            ToolSection.MyClutter => ("Nav_MyClutter", "Hero_MyClutter_Title", "Hero_MyClutter_Subtitle", "Verb_Scan"),
-            ToolSection.Performance => ("Nav_Performance", "Hero_Performance_Title", "Hero_Performance_Subtitle", "Verb_Analyze"),
-            _ => ("Nav_SystemHistory", "Hero_Assistant_Title", "Hero_Assistant_Subtitle", "Verb_Refresh")
+            ToolSection.SmartCare => ("Nav_SmartCare", "Hero_SmartCare_Title", "Hero_SmartCare_Subtitle", "Verb_Scan", "SmartCare"),
+            ToolSection.AITools => ("Nav_AITools", "Hero_AITools_Title", "Hero_AITools_Subtitle", "Verb_Scan", "AITools"),
+            ToolSection.ShieldPrivacy => ("Nav_ShieldPrivacy", "Hero_ShieldPrivacy_Title", "Hero_ShieldPrivacy_Subtitle", "Verb_Audit", "ShieldPrivacy"),
+            ToolSection.Applications => ("Nav_Applications", "Hero_Applications_Title", "Hero_Applications_Subtitle", "Verb_Scan", "Applications"),
+            ToolSection.SpaceLens => ("Nav_SpaceLens", "Hero_SpaceLens_Title", "Hero_SpaceLens_Subtitle", "Verb_MapDrive", "SpaceLens"),
+            ToolSection.MyClutter => ("Nav_MyClutter", "Hero_MyClutter_Title", "Hero_MyClutter_Subtitle", "Verb_Scan", "MyClutter"),
+            ToolSection.Performance => ("Nav_Performance", "Hero_Performance_Title", "Hero_Performance_Subtitle", "Verb_Analyze", "Performance"),
+            _ => ("Nav_SystemHistory", "Hero_Assistant_Title", "Hero_Assistant_Subtitle", "Verb_Refresh", "Assistant")
         };
+
+        List<HeroFeaturePoint> localizedFeatures = [];
+        for (int i = 0; i < baseDesc.Features.Count; i++)
+        {
+            HeroFeaturePoint rawFeat = baseDesc.Features[i];
+            int idx = i + 1;
+            localizedFeatures.Add(new HeroFeaturePoint(
+                rawFeat.IconGlyph,
+                loc[$"Feat_{featPrefix}_{idx}_Title"],
+                loc[$"Feat_{featPrefix}_{idx}_Detail"]));
+        }
 
         return baseDesc with
         {
             NavTitle = loc[navKey],
             HeroTitle = loc[titleKey],
             HeroSubtitle = loc[subKey],
-            ActionVerb = loc[verbKey]
+            ActionVerb = loc[verbKey],
+            Features = localizedFeatures
         };
     }
 

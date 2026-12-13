@@ -5,6 +5,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-13
+
+### Changed
+- **100% Whole-App Live Localization (`AppLocalizer`, `MainShellControl.xaml`, `ExclusionsWindow`, `MainViewModel`, `SectionTheme`)**: Expanded the 6-language catalog (`en`, `es`, `de`, `fr`, `ja`, `zh-Hans`) to 410 keys per locale covering every XAML context menu, Space Lens navigation button, Performance header, System & History explainer/compactor/scheduler/DriverStore toolbar, Shield & Privacy debloat/ghost/metadata panel, Hero feature card, Bento category card, warning badge, safety reason, dialog title, and footer summary.
+- **Instant In-Place Language Refresh on Scanned Views**: Switching languages live immediately re-localizes already-scanned `MainViewModel` results, `SystemDataExplainer` storage buckets & bug alerts, `WindowsDebloatManager` `HKCU` switches, `ScanCategoryGroup` titles/descriptions, cleanup history & trend rows, and status banners without re-scanning disk paths or losing item selections.
+
 ## [0.2.0] - 2026-12-12
 
 ### Added

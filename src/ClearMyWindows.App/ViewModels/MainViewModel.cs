@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
@@ -68,26 +69,30 @@ public sealed class MainViewModel : ObservableObject
     private PerformanceReport? _cachedPerformanceReport;
     private ShieldPrivacyReport? _cachedShieldPrivacyReport;
     private DriverStoreReport? _cachedDriverStoreReport;
+    private SystemDataExplanationReport? _cachedSystemExplanationReport;
+    private IReadOnlyList<CleanupBatchRecord>? _cachedCleanupHistoryBatches;
+    private Func<AppLocalizer, string>? _statusBannerFactory;
+    private Func<AppLocalizer, string>? _wingetStatusFactory;
     private CancellationTokenSource? _scanCts;
 
     private ToolSection _currentSection = ToolSection.SmartCare;
     private SectionViewStage _currentStage = SectionViewStage.Hero;
-    private string _scanningPathSubtitle = @"Initializing local Windows scanner…";
+    private string _scanningPathSubtitle = string.Empty;
     private string _searchQuery = string.Empty;
     private string? _activeCategoryFilter;
     private bool _useRecycleBin = true;
     private string _headlineNumber = "0";
     private string _headlineUnit = "B";
-    private string _headlineSuffix = "ready to scan";
+    private string _headlineSuffix = string.Empty;
     private string _headlineDetail = string.Empty;
-    private string _selectedSummaryText = "No items selected";
-    private string _cleanButtonText = "Clean";
+    private string _selectedSummaryText = string.Empty;
+    private string _cleanButtonText = string.Empty;
     private string? _statusBannerText;
     private string _cpuPillText = "CPU 14%";
     private string _ramPillText = "RAM 18.4 / 32.0 GB";
     private string _diskPillText = "C: 143.6 GB free";
-    private string _spaceLensBreadcrumb = @"Local Disk (C:\)";
-    private string _scheduleButtonLabel = "Schedule: Off";
+    private string _spaceLensBreadcrumb = string.Empty;
+    private string _scheduleButtonLabel = string.Empty;
     private bool _isExplorerMenuEnabled;
     private bool _hasDriftedDebloatRules;
     private bool _isWingetOptInEnabled;
@@ -139,8 +144,13 @@ public sealed class MainViewModel : ObservableObject
         _mediaSqueezer = new MediaSqueezer(_cleaner);
         _isExplorerMenuEnabled = !isDemoMode && _explorerIntegration.IsEnabled();
         _isWingetOptInEnabled = _wingetUpdater.IsOptInEnabled;
-        _wingetStatusLine = AppLocalizer.Instance["Updater_OfflineHint"];
-        AppLocalizer.Instance.LanguageChanged += OnLanguageChanged;
+        _scanningPathSubtitle = Localizer["Scanning_Initializing"];
+        _headlineSuffix = Localizer["Headline_ReadyToScan"];
+        _selectedSummaryText = Localizer["Summary_ZeroSelected"];
+        _cleanButtonText = Localizer["Btn_Clean"];
+        _spaceLensBreadcrumb = Localizer["SpaceLens_DefaultRootLabel"];
+        SetWingetStatus(loc => _isWingetOptInEnabled ? loc["Updater_OptInEnabledHint"] : loc["Updater_OfflineHint"]);
+        AppLocalizer.Instance.PropertyChanged += OnLocalizerPropertyChanged;
         UpdateScheduleLabelFromSettings(_schedulerManager.LoadSettings());
 
         SelectSectionCommand = new RelayCommand(param =>
@@ -181,12 +191,12 @@ public sealed class MainViewModel : ObservableObject
         RevealInExplorerCommand = new RelayCommand(param => RevealPathInExplorer(ExtractPath(param)));
         CopyPathCommand = new RelayCommand(param => CopyPathToClipboard(ExtractPath(param)));
         AddExclusionCommand = new RelayCommand(param => AddPathToExclusions(ExtractPath(param)));
-        DismissBannerCommand = new RelayCommand(() => StatusBannerText = null);
+        DismissBannerCommand = new RelayCommand(ClearStatusBanner);
         EmptyRecycleBinCommand = new RelayCommand(ExecuteEmptyRecycleBin);
         CopyWslCompactCommand = new RelayCommand(() =>
         {
             CopyPathToClipboard("wsl --shutdown");
-            StatusBannerText = "Copied 'wsl --shutdown' command. Use Guided VHDX Compactor below to shrink sparse virtual disks directly via VirtDisk.dll.";
+            SetLocalizedBanner(loc => loc["Banner_CopiedWslShutdown"]);
         });
         BlockSelectedPushGrantsCommand = new RelayCommand(ExecuteBlockSelectedPushGrants);
         RemoveSelectedContextGhostsCommand = new RelayCommand(ExecuteRemoveSelectedContextGhosts);
@@ -209,7 +219,7 @@ public sealed class MainViewModel : ObservableObject
             _historyStore.OpenWindowsRecycleBin(IsDemoMode);
             if (IsDemoMode)
             {
-                StatusBannerText = "Demo Mode: Simulated opening Windows Recycle Bin folder.";
+                SetLocalizedBanner(loc => loc["Banner_DemoOpenRecycleBin"]);
             }
         });
         CyclePreviewScheduleCommand = new RelayCommand(ExecuteCyclePreviewSchedule);
@@ -503,9 +513,11 @@ public sealed class MainViewModel : ObservableObject
             if (SetProperty(ref _isWingetOptInEnabled, value))
             {
                 _wingetUpdater.SetOptInEnabled(value);
-                WingetStatusLine = value
-                    ? "Opt-in enabled. Click 'Check Without Installing' to preview available updates via winget."
-                    : Localizer["Updater_OfflineHint"];
+                SetWingetStatus(loc => value ? loc["Updater_OptInEnabledHint"] : loc["Updater_OfflineHint"]);
+                if (_currentSection == ToolSection.Applications && CurrentStage == SectionViewStage.Results && _cachedAppsReport is not null)
+                {
+                    UpdateApplicationsHeadlinesAndBentoCards(_cachedAppsReport);
+                }
                 RefreshWingetCommandStates();
             }
         }
@@ -543,9 +555,8 @@ public sealed class MainViewModel : ObservableObject
             {
                 string exePath = Environment.ProcessPath ?? string.Empty;
                 _explorerIntegration.SetEnabled(value, exePath, IsDemoMode);
-                StatusBannerText = value
-                    ? "Enabled HKCU Explorer folder context-menu ('Scan Folder with ClearMyWindows')."
-                    : "Removed HKCU Explorer folder context-menu key cleanly.";
+                bool enabledNow = value;
+                SetLocalizedBanner(loc => enabledNow ? loc["Banner_ExplorerMenuEnabled"] : loc["Banner_ExplorerMenuRemoved"]);
             }
         }
     }
@@ -566,16 +577,162 @@ public sealed class MainViewModel : ObservableObject
         DiskPillText = $"{snap.SystemDriveName} {ByteFormatter.Format(snap.FreeDiskBytes)} {Localizer["Header_FreeSuffix"]}";
     }
 
-    private void OnLanguageChanged(string _)
+    private void SetLocalizedBanner(Func<AppLocalizer, string> factory)
+    {
+        _statusBannerFactory = factory;
+        StatusBannerText = factory(Localizer);
+    }
+
+    private void SetRawBanner(string? message)
+    {
+        _statusBannerFactory = null;
+        StatusBannerText = message;
+    }
+
+    private void ClearStatusBanner()
+    {
+        _statusBannerFactory = null;
+        StatusBannerText = null;
+    }
+
+    private void SetWingetStatus(Func<AppLocalizer, string> factory)
+    {
+        _wingetStatusFactory = factory;
+        WingetStatusLine = factory(Localizer);
+    }
+
+    private void OnLocalizerPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (!string.Equals(e.PropertyName, nameof(AppLocalizer.CurrentLanguage), StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        RefreshAllLocalizedDisplayState();
+    }
+
+    public void RefreshAllLocalizedDisplayState()
     {
         OnPropertyChanged(nameof(SidebarItems));
         OnPropertyChanged(nameof(CurrentDescriptor));
-        if (!_isWingetOptInEnabled)
-        {
-            WingetStatusLine = Localizer["Updater_OfflineHint"];
-        }
+        UpdateScheduleLabelFromSettings(_schedulerManager.LoadSettings());
         RefreshSystemHealthPill();
+
+        if (_statusBannerFactory is not null)
+        {
+            StatusBannerText = _statusBannerFactory(Localizer);
+        }
+
+        if (!_isWingetBusy && _wingetStatusFactory is not null)
+        {
+            WingetStatusLine = _wingetStatusFactory(Localizer);
+        }
+
+        foreach (WingetUpdateRowViewModel updateRow in WingetUpdateRows)
+        {
+            updateRow.RefreshLocalizedText();
+        }
+
+        if (CurrentStage == SectionViewStage.Hero)
+        {
+            HeadlineSuffix = Localizer["Headline_ReadyToScan"];
+        }
+        else if (CurrentStage == SectionViewStage.Results)
+        {
+            RefreshActiveResultsLocalization();
+        }
+
         RecalculateSelectionSummary();
+    }
+
+    private void RefreshActiveResultsLocalization()
+    {
+        switch (_currentSection)
+        {
+            case ToolSection.SmartCare:
+            case ToolSection.AITools:
+            case ToolSection.MyClutter:
+                if (_cachedScanReports.TryGetValue(_currentSection, out ScanReport? report))
+                {
+                    UpdateChecklistHeadlinesAndBentoCards(report);
+                    foreach (SelectableScanItemViewModel item in _allCurrentChecklistItems)
+                    {
+                        item.RefreshLocalizedText();
+                    }
+                    ApplyActiveFilters();
+                }
+                break;
+
+            case ToolSection.Applications:
+                if (_cachedAppsReport is not null)
+                {
+                    UpdateApplicationsHeadlinesAndBentoCards(_cachedAppsReport);
+                    foreach (SelectableScanItemViewModel orphan in _allCurrentChecklistItems)
+                    {
+                        orphan.RefreshLocalizedText();
+                    }
+                    foreach (InstalledAppRowViewModel app in _allInstalledApps)
+                    {
+                        app.RefreshLocalizedText();
+                    }
+                    ApplyActiveFilters();
+                }
+                break;
+
+            case ToolSection.SpaceLens:
+                if (_cachedSpaceLensRoot is not null)
+                {
+                    UpdateSpaceLensBentoCards(_cachedSpaceLensRoot);
+                    RenderCurrentSpaceLensNode();
+                }
+                break;
+
+            case ToolSection.Performance:
+                if (_cachedPerformanceReport is not null)
+                {
+                    PresentPerformanceReport(_cachedPerformanceReport);
+                }
+                break;
+
+            case ToolSection.ShieldPrivacy:
+                if (_cachedShieldPrivacyReport is not null)
+                {
+                    UpdateShieldPrivacyHeadlinesAndBentoCards(_cachedShieldPrivacyReport);
+                    foreach (BrowserPushGrantRowViewModel pushRow in BrowserPushRows)
+                    {
+                        pushRow.RefreshLocalizedText();
+                    }
+                    foreach (DebloatRuleRowViewModel debloatRow in DebloatRuleRows)
+                    {
+                        debloatRow.RefreshLocalizedText();
+                    }
+                }
+                break;
+
+            case ToolSection.Assistant:
+                UpdateAssistantHeadlinesAndBentoCards();
+                foreach (KnownBugRowViewModel bugRow in KnownStorageBugRows)
+                {
+                    bugRow.RefreshLocalizedText();
+                }
+                foreach (SystemStoragePartRowViewModel partRow in SystemStoragePartRows)
+                {
+                    partRow.RefreshLocalizedText();
+                }
+                foreach (DriverPackageRowViewModel driverRow in DriverPackageRows)
+                {
+                    driverRow.RefreshLocalizedText();
+                }
+                foreach (CleanupHistoryRowViewModel histRow in CleanupHistoryRows)
+                {
+                    histRow.RefreshLocalizedText();
+                }
+                foreach (TrendDeltaRowViewModel deltaRow in TrendDeltaRows)
+                {
+                    deltaRow.RefreshLocalizedText();
+                }
+                break;
+        }
     }
 
     public void SwitchSection(ToolSection targetSection)
@@ -667,7 +824,7 @@ public sealed class MainViewModel : ObservableObject
         _scanCts = new CancellationTokenSource();
         CancellationToken token = _scanCts.Token;
 
-        StatusBannerText = null;
+        ClearStatusBanner();
         _activeCategoryFilter = null;
         CurrentStage = SectionViewStage.Scanning;
         ScanningPathSubtitle = IsDemoMode
@@ -773,7 +930,8 @@ public sealed class MainViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            StatusBannerText = $"Scan encountered an error: {ex.Message}";
+            string err = ex.Message;
+            SetLocalizedBanner(loc => loc.Format("Banner_ScanErrorFormat", err));
             CurrentStage = SectionViewStage.Hero;
         }
     }
@@ -832,7 +990,6 @@ public sealed class MainViewModel : ObservableObject
     private void PresentChecklistReport(ScanReport report)
     {
         _allCurrentChecklistItems.Clear();
-        BentoCards.Clear();
 
         if (!IsDemoMode && report.Groups.Count > 0)
         {
@@ -841,6 +998,29 @@ public sealed class MainViewModel : ObservableObject
                 .ToDictionary(g => g.Title, g => g.ReclaimableBytes, StringComparer.OrdinalIgnoreCase);
             _trendStore.RecordSnapshot(snap.FreeDiskBytes, snap.TotalDiskBytes, catMap);
         }
+
+        foreach (ScanCategoryGroup group in report.Groups)
+        {
+            foreach (ScanItem item in group.Items)
+            {
+                if (_exclusionStore.IsExcluded(item.Path))
+                {
+                    continue;
+                }
+
+                _allCurrentChecklistItems.Add(new SelectableScanItemViewModel(item, RecalculateSelectionSummary));
+            }
+        }
+
+        UpdateChecklistHeadlinesAndBentoCards(report);
+        ApplyActiveFilters();
+        RecalculateSelectionSummary();
+        CurrentStage = SectionViewStage.Results;
+    }
+
+    private void UpdateChecklistHeadlinesAndBentoCards(ScanReport report)
+    {
+        BentoCards.Clear();
 
         foreach (ScanCategoryGroup group in report.Groups)
         {
@@ -854,25 +1034,16 @@ public sealed class MainViewModel : ObservableObject
             BentoCards.Add(new BentoCardViewModel
             {
                 Key = group.Key,
-                Title = group.Title,
+                Title = group.GetLocalizedTitle(Localizer),
                 FormattedBytes = ByteFormatter.Format(displayBytes),
                 ItemCountText = group.ReadOnlyBytes > 0 && group.ReclaimableBytes == 0
-                    ? $"{group.Items.Count} inspect-only"
-                    : $"{group.Items.Count} locations",
+                    ? Localizer.Format("Bento_InspectOnlyFormat", group.Items.Count)
+                    : Localizer.Format("Bento_LocationsFormat", group.Items.Count),
                 IconGlyph = group.IconGlyph,
                 AccentBrush = accentBrush,
-                TileGlowBrush = glowBrush
+                TileGlowBrush = glowBrush,
+                IsActiveFilter = string.Equals(group.Key, _activeCategoryFilter, StringComparison.OrdinalIgnoreCase)
             });
-
-            foreach (ScanItem item in group.Items)
-            {
-                if (_exclusionStore.IsExcluded(item.Path))
-                {
-                    continue;
-                }
-
-                _allCurrentChecklistItems.Add(new SelectableScanItemViewModel(item, RecalculateSelectionSummary));
-            }
         }
 
         if (report.Section == ToolSection.AITools)
@@ -881,40 +1052,42 @@ public sealed class MainViewModel : ObservableObject
             long optInBytes = Math.Max(0, report.TotalReclaimableBytes - report.DefaultSelectedBytes);
             HeadlineNumber = num;
             HeadlineUnit = unit;
-            HeadlineSuffix = "of safe AI caches found";
+            HeadlineSuffix = Localizer["Headline_AITools_Suffix"];
             HeadlineDetail = optInBytes > 0
-                ? $"Plus {ByteFormatter.Format(optInBytes)} of opt-in local LLM weights & git worktrees (unchecked by default)."
-                : "Logins, API tokens, and CLAUDE.md / AGENTS.md rules are strictly preserved.";
+                ? Localizer.Format("Headline_AITools_DetailOptInFormat", ByteFormatter.Format(optInBytes))
+                : Localizer["Headline_AITools_DetailClean"];
         }
         else if (report.Section == ToolSection.MyClutter)
         {
             (string num, string unit) = ByteFormatter.SplitParts(report.TotalReclaimableBytes);
             HeadlineNumber = num;
             HeadlineUnit = unit;
-            HeadlineSuffix = "of clutter & duplicates located";
-            HeadlineDetail = $"Verified SHA-256 duplicates keep oldest originals unselected · {report.ScannedLocations:N0} files inspected.";
+            HeadlineSuffix = Localizer["Headline_MyClutter_Suffix"];
+            HeadlineDetail = Localizer.Format("Headline_MyClutter_DetailFormat", report.ScannedLocations);
         }
         else
         {
             (string num, string unit) = ByteFormatter.SplitParts(report.TotalReclaimableBytes);
             HeadlineNumber = num;
             HeadlineUnit = unit;
-            HeadlineSuffix = "of junk found";
+            HeadlineSuffix = Localizer["Headline_SmartCare_Suffix"];
             HeadlineDetail = report.TotalInspectOnlyBytes > 0
-                ? $"Scanned {report.ScannedLocations} system & developer paths in {report.Duration.TotalSeconds:0.1}s · {ByteFormatter.Format(report.TotalInspectOnlyBytes)} WSL2/ThumbCache inspect-only."
-                : $"Scanned {report.ScannedLocations} system, GPU shader, and developer toolchain paths in {report.Duration.TotalSeconds:0.1}s.";
+                ? Localizer.Format(
+                    "Headline_SmartCare_DetailWithInspectFormat",
+                    report.ScannedLocations,
+                    report.Duration.TotalSeconds,
+                    ByteFormatter.Format(report.TotalInspectOnlyBytes))
+                : Localizer.Format(
+                    "Headline_SmartCare_DetailFormat",
+                    report.ScannedLocations,
+                    report.Duration.TotalSeconds);
         }
-
-        ApplyActiveFilters();
-        RecalculateSelectionSummary();
-        CurrentStage = SectionViewStage.Results;
     }
 
     private void PresentApplicationsReport(ApplicationsReport report)
     {
         _allCurrentChecklistItems.Clear();
         _allInstalledApps.Clear();
-        BentoCards.Clear();
 
         Dictionary<string, NewlyUninstalledLeftoverFinding> recentDiffByPath = new(StringComparer.OrdinalIgnoreCase);
         if (!IsDemoMode)
@@ -937,26 +1110,39 @@ public sealed class MainViewModel : ObservableObject
 
             addedOrphanPaths.Add(orphan.FullPath);
             bool isNewlyUninstalled = recentDiffByPath.TryGetValue(orphan.FullPath, out NewlyUninstalledLeftoverFinding? diffInfo);
+            string folderName = orphan.FolderName;
+            string scope = orphan.Scope;
+            string? uninstalledApp = diffInfo?.UninstalledDisplayName;
 
             ScanItem orphanItem = new()
             {
-                Id = $"orphan-{orphan.Scope}-{orphan.FolderName}",
-                Title = $"{orphan.FolderName} (Orphaned {orphan.Scope} AppData)",
+                Id = $"orphan-{scope}-{folderName}",
+                Title = $"{folderName} (Orphaned {scope} AppData)",
                 Path = orphan.FullPath,
                 SizeBytes = orphan.SizeBytes,
                 CategoryKey = "orphans",
-                Subtitle = isNewlyUninstalled && diffInfo is not null
-                    ? $"Left behind after uninstalling '{diffInfo.UninstalledDisplayName}' · AppData\\{orphan.Scope}"
-                    : $"No matching installed Win32 app or running process · AppData\\{orphan.Scope}",
+                Subtitle = isNewlyUninstalled && uninstalledApp is not null
+                    ? $"Left behind after uninstalling '{uninstalledApp}' · AppData\\{scope}"
+                    : $"No matching installed Win32 app or running process · AppData\\{scope}",
                 SafetyLevel = CleanupSafetyLevel.Safe,
                 IsSelectedByDefault = true,
-                WarningBadge = isNewlyUninstalled ? $"Recently Uninstalled · {orphan.Scope}" : $"Orphaned · {orphan.Scope}",
-                SafetyReason = isNewlyUninstalled && diffInfo is not null
-                    ? diffInfo.SafetyReason
-                    : "Orphaned AppData directory with no matching installed Win32 app or active process — moves safely to Recycle Bin.",
+                WarningBadge = isNewlyUninstalled ? $"Recently Uninstalled · {scope}" : $"Orphaned · {scope}",
+                SafetyReason = "Orphaned AppData directory with no matching installed Win32 app or active process — moves safely to Recycle Bin.",
                 LastModified = orphan.LastModified
             };
-            _allCurrentChecklistItems.Add(new SelectableScanItemViewModel(orphanItem, RecalculateSelectionSummary));
+
+            _allCurrentChecklistItems.Add(new SelectableScanItemViewModel(
+                orphanItem,
+                RecalculateSelectionSummary,
+                loc => new LocalizedScanItemCopy(
+                    Title: loc.Format("Apps_OrphanTitleFormat", folderName, scope),
+                    SubtitleCore: isNewlyUninstalled && uninstalledApp is not null
+                        ? loc.Format("Apps_OrphanSubNewlyUninstalledFormat", uninstalledApp, scope)
+                        : loc.Format("Apps_OrphanSubNoMatchFormat", scope),
+                    WarningBadge: isNewlyUninstalled
+                        ? loc.Format("Apps_BadgeRecentlyUninstalledFormat", scope)
+                        : loc.Format("Apps_BadgeOrphanedFormat", scope),
+                    SafetyReason: loc["Apps_OrphanSafetyReason"])));
         }
 
         foreach (NewlyUninstalledLeftoverFinding extraDiff in recentDiffByPath.Values)
@@ -966,21 +1152,33 @@ public sealed class MainViewModel : ObservableObject
                 continue;
             }
 
+            string folderName = extraDiff.FolderName;
+            string scope = extraDiff.Scope;
+            string uninstalledDisplayName = extraDiff.UninstalledDisplayName;
+
             ScanItem diffItem = new()
             {
-                Id = $"orphan-diff-{extraDiff.Scope}-{extraDiff.FolderName}",
-                Title = $"{extraDiff.FolderName} (Leftover from {extraDiff.UninstalledDisplayName})",
+                Id = $"orphan-diff-{scope}-{folderName}",
+                Title = $"{folderName} (Leftover from {uninstalledDisplayName})",
                 Path = extraDiff.FullPath,
                 SizeBytes = extraDiff.SizeBytes,
                 CategoryKey = "orphans",
-                Subtitle = $"Newly uninstalled since last snapshot · AppData\\{extraDiff.Scope}",
+                Subtitle = $"Newly uninstalled since last snapshot · AppData\\{scope}",
                 SafetyLevel = CleanupSafetyLevel.Safe,
                 IsSelectedByDefault = true,
-                WarningBadge = $"Recently Uninstalled · {extraDiff.Scope}",
-                SafetyReason = extraDiff.SafetyReason,
+                WarningBadge = $"Recently Uninstalled · {scope}",
+                SafetyReason = "Orphaned AppData directory with no matching installed Win32 app or active process — moves safely to Recycle Bin.",
                 LastModified = extraDiff.LastModified
             };
-            _allCurrentChecklistItems.Add(new SelectableScanItemViewModel(diffItem, RecalculateSelectionSummary));
+
+            _allCurrentChecklistItems.Add(new SelectableScanItemViewModel(
+                diffItem,
+                RecalculateSelectionSummary,
+                loc => new LocalizedScanItemCopy(
+                    Title: loc.Format("Apps_OrphanLeftoverFromFormat", folderName, uninstalledDisplayName),
+                    SubtitleCore: loc.Format("Apps_OrphanSubDiffFormat", scope),
+                    WarningBadge: loc.Format("Apps_BadgeRecentlyUninstalledFormat", scope),
+                    SafetyReason: loc["Apps_OrphanSafetyReason"])));
         }
 
         foreach (InstalledAppInfo app in report.InstalledApps)
@@ -994,50 +1192,80 @@ public sealed class MainViewModel : ObservableObject
             {
                 WingetUpdateRows.Add(new WingetUpdateRowViewModel(demoCandidate, RefreshWingetCommandStates));
             }
-            WingetStatusLine = $"Demo Preview ({WingetUpdaterManager.NetworkBoundaryBadge}): {WingetUpdateRows.Count} synthetic update(s) shown without touching the network.";
+            int demoCount = WingetUpdateRows.Count;
+            SetWingetStatus(loc => loc.Format("Updater_DemoStatusFormat", loc["Badge_OfflineOptIn"], demoCount));
         }
 
-        long totalOrphanBytes = _allCurrentChecklistItems.Sum(i => i.SizeBytes);
-
-        AddStaticBentoCard("orphans", Localizer["Apps_OrphanedHeader"], ByteFormatter.Format(totalOrphanBytes),
-            $"{_allCurrentChecklistItems.Count} leftover folders", "\uE74D", "#06B6D4");
-        AddStaticBentoCard("installed", Localizer["Apps_TabInstalled"], ByteFormatter.Format(report.TotalInstalledBytes),
-            $"{report.InstalledApps.Count} registered apps", "\uE71D", "#38BDF8");
-        AddStaticBentoCard("updates", Localizer["Apps_TabUpdates"],
-            WingetUpdateRows.Count > 0 ? $"{WingetUpdateRows.Count} available" : (_isWingetOptInEnabled ? "Opt-In Ready" : "Offline · Off"),
-            WingetUpdaterManager.NetworkBoundaryBadge, "\uE895", "#818CF8");
-
-        (string num, string unit) = ByteFormatter.SplitParts(totalOrphanBytes);
-        HeadlineNumber = num;
-        HeadlineUnit = unit;
-        HeadlineSuffix = "of orphaned AppData leftovers";
-        HeadlineDetail = $"{report.InstalledApps.Count} installed Win32 applications audited across HKLM & HKCU ({ByteFormatter.Format(report.TotalInstalledBytes)} total footprint).";
-
+        UpdateApplicationsHeadlinesAndBentoCards(report);
         ApplyActiveFilters();
         RecalculateSelectionSummary();
         RefreshWingetCommandStates();
         CurrentStage = SectionViewStage.Results;
     }
 
+    private void UpdateApplicationsHeadlinesAndBentoCards(ApplicationsReport report)
+    {
+        BentoCards.Clear();
+        long totalOrphanBytes = _allCurrentChecklistItems.Sum(i => i.SizeBytes);
+
+        string updatesCardValue = WingetUpdateRows.Count > 0
+            ? Localizer.Format("Apps_UpdatesAvailableFormat", WingetUpdateRows.Count)
+            : (_isWingetOptInEnabled ? Localizer["Apps_UpdatesOptInReady"] : Localizer["Apps_UpdatesOfflineOff"]);
+
+        AddStaticBentoCard(
+            "orphans",
+            Localizer["Apps_OrphanedHeader"],
+            ByteFormatter.Format(totalOrphanBytes),
+            Localizer.Format("Apps_LeftoverFoldersFormat", _allCurrentChecklistItems.Count),
+            "\uE74D",
+            "#06B6D4");
+        AddStaticBentoCard(
+            "installed",
+            Localizer["Apps_TabInstalled"],
+            ByteFormatter.Format(report.TotalInstalledBytes),
+            Localizer.Format("Apps_RegisteredAppsFormat", report.InstalledApps.Count),
+            "\uE71D",
+            "#38BDF8");
+        AddStaticBentoCard(
+            "updates",
+            Localizer["Apps_TabUpdates"],
+            updatesCardValue,
+            Localizer["Badge_OfflineOptIn"],
+            "\uE895",
+            "#818CF8");
+
+        (string num, string unit) = ByteFormatter.SplitParts(totalOrphanBytes);
+        HeadlineNumber = num;
+        HeadlineUnit = unit;
+        HeadlineSuffix = Localizer["Headline_Apps_Suffix"];
+        HeadlineDetail = Localizer.Format(
+            "Headline_Apps_DetailFormat",
+            report.InstalledApps.Count,
+            ByteFormatter.Format(report.TotalInstalledBytes));
+    }
+
     private void PresentSpaceLensRoot(SpaceLensNode root)
     {
         _spaceLensHistory.Clear();
         _currentSpaceLensNode = root;
-        BentoCards.Clear();
+        UpdateSpaceLensBentoCards(root);
+        RenderCurrentSpaceLensNode();
+        CurrentStage = SectionViewStage.Results;
+    }
 
+    private void UpdateSpaceLensBentoCards(SpaceLensNode root)
+    {
+        BentoCards.Clear();
         foreach (SpaceLensNode topChild in root.Children.Take(4))
         {
             AddStaticBentoCard(
                 topChild.FullPath,
                 topChild.Name,
                 ByteFormatter.Format(topChild.SizeBytes),
-                $"{topChild.ProportionOfParent * 100.0:0.0}% of parent",
+                Localizer.Format("SpaceLens_PercentOfParentFormat", topChild.ProportionOfParent * 100.0),
                 topChild.IsDirectory ? "\uE8B7" : "\uE7C3",
                 "#14B8A6");
         }
-
-        RenderCurrentSpaceLensNode();
-        CurrentStage = SectionViewStage.Results;
     }
 
     private void RenderCurrentSpaceLensNode()
@@ -1050,8 +1278,11 @@ public sealed class MainViewModel : ObservableObject
         (string num, string unit) = ByteFormatter.SplitParts(_currentSpaceLensNode.SizeBytes);
         HeadlineNumber = num;
         HeadlineUnit = unit;
-        HeadlineSuffix = $"mapped in {_currentSpaceLensNode.Name}";
-        HeadlineDetail = $"{_currentSpaceLensNode.FileCount:N0} files across {_currentSpaceLensNode.DirectoryCount:N0} folders · Reparse points & NTFS junctions safely skipped.";
+        HeadlineSuffix = Localizer.Format("Headline_SpaceLens_SuffixFormat", _currentSpaceLensNode.Name);
+        HeadlineDetail = Localizer.Format(
+            "Headline_SpaceLens_DetailFormat",
+            _currentSpaceLensNode.FileCount,
+            _currentSpaceLensNode.DirectoryCount);
         SpaceLensBreadcrumb = _currentSpaceLensNode.FullPath;
 
         SpaceLensRows.Clear();
@@ -1103,18 +1334,32 @@ public sealed class MainViewModel : ObservableObject
         int highCount = report.StartupEntries.Count(e => e.ImpactLabel == "High");
         long topRamSum = report.TopProcesses.Sum(p => p.WorkingSetBytes);
 
-        AddStaticBentoCard("startup", "Boot Startup Entries", $"{report.StartupEntries.Count} items",
-            $"{highCount} high-impact boot apps", "\uE7E8", "#F97316");
-        AddStaticBentoCard("ram", "Top Active Processes", ByteFormatter.Format(topRamSum),
-            $"{report.TopProcesses.Count} heaviest processes", "\uE9D9", "#F59E0B");
-        AddStaticBentoCard("health", "Physical Memory Load",
-            $"{ByteFormatter.Format(report.SystemHealth.UsedMemoryBytes)}",
-            $"of {ByteFormatter.Format(report.SystemHealth.TotalMemoryBytes)} total RAM", "\uE950", "#FB7185");
+        AddStaticBentoCard(
+            "startup",
+            Localizer["Perf_CardStartupTitle"],
+            Localizer.Format("Perf_CardStartupCountFormat", report.StartupEntries.Count),
+            Localizer.Format("Perf_CardStartupSubFormat", highCount),
+            "\uE7E8",
+            "#F97316");
+        AddStaticBentoCard(
+            "ram",
+            Localizer["Perf_CardRamTitle"],
+            ByteFormatter.Format(topRamSum),
+            Localizer.Format("Perf_CardRamSubFormat", report.TopProcesses.Count),
+            "\uE9D9",
+            "#F59E0B");
+        AddStaticBentoCard(
+            "health",
+            Localizer["Perf_CardHealthTitle"],
+            ByteFormatter.Format(report.SystemHealth.UsedMemoryBytes),
+            Localizer.Format("Perf_CardHealthSubFormat", ByteFormatter.Format(report.SystemHealth.TotalMemoryBytes)),
+            "\uE950",
+            "#FB7185");
 
         HeadlineNumber = report.StartupEntries.Count.ToString();
-        HeadlineUnit = "apps";
-        HeadlineSuffix = "configured at Windows sign-in";
-        HeadlineDetail = $"{highCount} high-impact startup items across Registry Run keys · Live top processes using {ByteFormatter.Format(topRamSum)} RAM.";
+        HeadlineUnit = Localizer["Headline_Perf_Unit"];
+        HeadlineSuffix = Localizer["Headline_Perf_Suffix"];
+        HeadlineDetail = Localizer.Format("Headline_Perf_DetailFormat", highCount, ByteFormatter.Format(topRamSum));
 
         ApplyActiveFilters();
         CurrentStage = SectionViewStage.Results;
@@ -1123,10 +1368,6 @@ public sealed class MainViewModel : ObservableObject
     private void PresentAssistantStage()
     {
         RefreshSystemHealthPill();
-        BentoCards.Clear();
-
-        SystemHealthSnapshot snap = IsDemoMode ? DemoData.GetSystemHealth() : StartupScanner.ReadSystemHealthSnapshot();
-        int exclusionCount = _exclusionStore.GetAll().Count;
 
         VhdxDiskRows.Clear();
         IReadOnlyList<VhdxDiskEntry> vhdxList = IsDemoMode
@@ -1173,26 +1414,26 @@ public sealed class MainViewModel : ObservableObject
 
         SystemStoragePartRows.Clear();
         KnownStorageBugRows.Clear();
-        SystemDataExplanationReport sysExp = IsDemoMode
+        _cachedSystemExplanationReport = IsDemoMode
             ? DemoData.GetSystemExplanationDemoReport()
             : _systemExplainer.Analyze();
 
-        foreach (KnownStorageBugFinding bug in sysExp.KnownBugs)
+        foreach (KnownStorageBugFinding bug in _cachedSystemExplanationReport.KnownBugs)
         {
             KnownStorageBugRows.Add(new KnownBugRowViewModel(bug));
         }
         OnPropertyChanged(nameof(HasKnownStorageBugs));
 
-        foreach (SystemStorageBreakdownPart part in sysExp.Parts)
+        foreach (SystemStorageBreakdownPart part in _cachedSystemExplanationReport.Parts)
         {
             SystemStoragePartRows.Add(new SystemStoragePartRowViewModel(part));
         }
 
         CleanupHistoryRows.Clear();
-        IReadOnlyList<CleanupBatchRecord> historyList = IsDemoMode
+        _cachedCleanupHistoryBatches = IsDemoMode
             ? DemoData.GetCleanupHistoryDemoBatches()
             : _historyStore.GetBatches();
-        foreach (CleanupBatchRecord b in historyList.Take(10))
+        foreach (CleanupBatchRecord b in _cachedCleanupHistoryBatches.Take(10))
         {
             CleanupHistoryRows.Add(new CleanupHistoryRowViewModel(b));
         }
@@ -1206,22 +1447,53 @@ public sealed class MainViewModel : ObservableObject
             TrendDeltaRows.Add(new TrendDeltaRowViewModel(delta));
         }
 
-        AddStaticBentoCard("disk", $"System Drive ({snap.SystemDriveName})", ByteFormatter.Format(snap.FreeDiskBytes),
-            $"free of {ByteFormatter.Format(snap.TotalDiskBytes)}", "\uEDA2", "#38BDF8");
-        AddStaticBentoCard("explained", "System & Reserved", ByteFormatter.Format(sysExp.TotalExplainedBytes),
-            $"{sysExp.Parts.Count} named OS storage parts", "\uE950", "#818CF8");
-        AddStaticBentoCard("drivers", "Superseded Drivers", ByteFormatter.Format(_cachedDriverStoreReport.TotalSupersededBytes),
-            "Active & latest drivers locked", "\uE7F4", "#2DD4BF");
-        AddStaticBentoCard("history", "Cleanup History", $"{historyList.Count} batches",
-            $"{ByteFormatter.Format(historyList.Sum(h => h.ReclaimedBytes))} logged · .txt export", "\uE81C", "#A78BFA");
+        UpdateAssistantHeadlinesAndBentoCards();
+        CurrentStage = SectionViewStage.Results;
+    }
+
+    private void UpdateAssistantHeadlinesAndBentoCards()
+    {
+        BentoCards.Clear();
+        SystemHealthSnapshot snap = IsDemoMode ? DemoData.GetSystemHealth() : StartupScanner.ReadSystemHealthSnapshot();
+        long totalExplainedBytes = _cachedSystemExplanationReport?.TotalExplainedBytes ?? 0;
+        int partCount = _cachedSystemExplanationReport?.Parts.Count ?? 0;
+        long supersededBytes = _cachedDriverStoreReport?.TotalSupersededBytes ?? 0;
+        IReadOnlyList<CleanupBatchRecord> historyList = _cachedCleanupHistoryBatches ?? [];
+
+        AddStaticBentoCard(
+            "disk",
+            Localizer.Format("Sys_CardDiskTitleFormat", snap.SystemDriveName),
+            ByteFormatter.Format(snap.FreeDiskBytes),
+            Localizer.Format("Sys_CardDiskSubFormat", ByteFormatter.Format(snap.TotalDiskBytes)),
+            "\uEDA2",
+            "#38BDF8");
+        AddStaticBentoCard(
+            "explained",
+            Localizer["Sys_CardExplainedTitle"],
+            ByteFormatter.Format(totalExplainedBytes),
+            Localizer.Format("Sys_CardExplainedSubFormat", partCount),
+            "\uE950",
+            "#818CF8");
+        AddStaticBentoCard(
+            "drivers",
+            Localizer["Sys_CardDriversTitle"],
+            ByteFormatter.Format(supersededBytes),
+            Localizer["Sys_CardDriversSub"],
+            "\uE7F4",
+            "#2DD4BF");
+        AddStaticBentoCard(
+            "history",
+            Localizer["Sys_CardHistoryTitle"],
+            Localizer.Format("Sys_CardHistoryCountFormat", historyList.Count),
+            Localizer.Format("Sys_CardHistorySubFormat", ByteFormatter.Format(historyList.Sum(h => h.ReclaimedBytes))),
+            "\uE81C",
+            "#A78BFA");
 
         (string freeNum, string freeUnit) = ByteFormatter.SplitParts(snap.FreeDiskBytes);
         HeadlineNumber = freeNum;
         HeadlineUnit = freeUnit;
-        HeadlineSuffix = $"available on {snap.SystemDriveName}";
-        HeadlineDetail = "Plain-English 'System & Reserved' breakdown · Storage-bug detector · Cleanup audit history & scheduled preview scans.";
-
-        CurrentStage = SectionViewStage.Results;
+        HeadlineSuffix = Localizer.Format("Headline_Sys_SuffixFormat", snap.SystemDriveName);
+        HeadlineDetail = Localizer["Headline_Sys_Detail"];
     }
 
     private async Task LoadLiveDriversForAssistantAsync()
@@ -1233,6 +1505,11 @@ public sealed class MainViewModel : ObservableObject
             foreach (DriverPackageEntry pkg in _cachedDriverStoreReport.Packages)
             {
                 DriverPackageRows.Add(new DriverPackageRowViewModel(pkg));
+            }
+
+            if (_currentSection == ToolSection.Assistant && CurrentStage == SectionViewStage.Results)
+            {
+                UpdateAssistantHeadlinesAndBentoCards();
             }
         }
         catch
@@ -1262,7 +1539,6 @@ public sealed class MainViewModel : ObservableObject
 
     private void PresentShieldPrivacyReport(ShieldPrivacyReport report)
     {
-        BentoCards.Clear();
         BrowserPushRows.Clear();
         HygieneToggleRows.Clear();
         DebloatRuleRows.Clear();
@@ -1289,27 +1565,56 @@ public sealed class MainViewModel : ObservableObject
             ContextMenuGhostRows.Add(new ContextMenuGhostRowViewModel(ghost));
         }
 
-        int riskyPushCount = report.BrowserPush.Grants.Count(g =>
-            g.RiskLevel is BrowserPushRiskLevel.HighRiskScareware or BrowserPushRiskLevel.Suspicious);
-        int policyHijacks = report.BrowserPush.PolicyFindings.Count(p => p.IsSuspiciousHijack);
-        int appliedDebloatCount = debloatRules.Count(r => r.IsApplied);
-        int driftedCount = debloatRules.Count(r => r.HasDriftedAfterUpdate);
-
-        AddStaticBentoCard("push", "Browser Push Nuker", $"{riskyPushCount} risky",
-            $"{report.BrowserPush.Grants.Count} total grants · {policyHijacks} forced policies", "\uEA18", "#10B981");
-        AddStaticBentoCard("denag", "Copilot, Recall & Debloat", $"{appliedDebloatCount} / {debloatRules.Count} active",
-            driftedCount > 0 ? $"{driftedCount} drifted after update · JSON undo" : "Transparent HKCU JSON snapshots", "\uE713", "#06B6D4");
-        AddStaticBentoCard("ghosts", "Context-Menu Ghosts", $"{report.ContextMenuGhosts.Count} orphaned",
-            "Missing right-click .exe / .dll targets", "\uE8B7", "#38BDF8");
-        AddStaticBentoCard("scrubber", "Privacy & URL Sanitizer", "Offline",
-            "EXIF / Office scrubber & utm_* cleaner", "\uE72E", "#34D399");
-
-        HeadlineNumber = (riskyPushCount + report.ContextMenuGhosts.Count + policyHijacks).ToString();
-        HeadlineUnit = "exposures";
-        HeadlineSuffix = "detected across browser push & shell hygiene";
-        HeadlineDetail = $"{riskyPushCount} scareware/spam push notification grants · {policyHijacks} forced browser policy alerts · {report.ContextMenuGhosts.Count} orphaned Explorer menu ghosts.";
-
+        UpdateShieldPrivacyHeadlinesAndBentoCards(report);
         CurrentStage = SectionViewStage.Results;
+    }
+
+    private void UpdateShieldPrivacyHeadlinesAndBentoCards(ShieldPrivacyReport report)
+    {
+        BentoCards.Clear();
+
+        int riskyPushCount = BrowserPushRows.Count(r =>
+            r.Grant.RiskLevel is BrowserPushRiskLevel.HighRiskScareware or BrowserPushRiskLevel.Suspicious);
+        int policyHijacks = report.BrowserPush.PolicyFindings.Count(p => p.IsSuspiciousHijack);
+        int appliedDebloatCount = DebloatRuleRows.Count(r => r.IsApplied);
+        int driftedCount = DebloatRuleRows.Count(r => r.HasDrifted);
+        int ghostCount = ContextMenuGhostRows.Count;
+
+        AddStaticBentoCard(
+            "push",
+            Localizer["Shield_CardPushTitle"],
+            Localizer.Format("Shield_CardPushValueFormat", riskyPushCount),
+            Localizer.Format("Shield_CardPushSubFormat", BrowserPushRows.Count, policyHijacks),
+            "\uEA18",
+            "#10B981");
+        AddStaticBentoCard(
+            "denag",
+            Localizer["Shield_CardDebloatTitle"],
+            Localizer.Format("Shield_CardDebloatValueFormat", appliedDebloatCount, DebloatRuleRows.Count),
+            driftedCount > 0
+                ? Localizer.Format("Shield_CardDebloatSubDriftedFormat", driftedCount)
+                : Localizer["Shield_CardDebloatSubClean"],
+            "\uE713",
+            "#06B6D4");
+        AddStaticBentoCard(
+            "ghosts",
+            Localizer["Shield_CardGhostsTitle"],
+            Localizer.Format("Shield_CardGhostsValueFormat", ghostCount),
+            Localizer["Shield_CardGhostsSub"],
+            "\uE8B7",
+            "#38BDF8");
+        AddStaticBentoCard(
+            "scrubber",
+            Localizer["Shield_CardScrubberTitle"],
+            Localizer["Shield_CardScrubberValue"],
+            Localizer["Shield_CardScrubberSub"],
+            "\uE72E",
+            "#34D399");
+
+        HeadlineNumber = (riskyPushCount + ghostCount + policyHijacks).ToString();
+        HeadlineUnit = Localizer["Headline_Shield_Unit"];
+        HeadlineSuffix = Localizer["Headline_Shield_Suffix"];
+        HeadlineDetail = Localizer.Format("Headline_Shield_DetailFormat", riskyPushCount, policyHijacks, ghostCount);
     }
 
     private void ExecuteBlockSelectedPushGrants()
@@ -1317,7 +1622,7 @@ public sealed class MainViewModel : ObservableObject
         List<BrowserPushGrantRowViewModel> selected = BrowserPushRows.Where(r => r.IsSelected).ToList();
         if (selected.Count == 0)
         {
-            StatusBannerText = "Select at least one browser notification origin to block.";
+            SetLocalizedBanner(loc => loc["Banner_SelectPushOrigin"]);
             return;
         }
 
@@ -1329,13 +1634,15 @@ public sealed class MainViewModel : ObservableObject
 
         if (res.WasDemoNoOp)
         {
-            StatusBannerText = $"Demo Mode: Simulated backing up profiles & blocking {res.RevokedCount} notification sender(s).";
+            int count = res.RevokedCount;
+            SetLocalizedBanner(loc => loc.Format("Banner_DemoPushBlockedFormat", count));
             return;
         }
 
         if (res.BlockedRunningBrowsers.Count > 0)
         {
-            StatusBannerText = $"Close {string.Join(", ", res.BlockedRunningBrowsers)} first so profile changes are not overwritten on exit.";
+            string runningList = string.Join(", ", res.BlockedRunningBrowsers);
+            SetLocalizedBanner(loc => loc.Format("Banner_CloseBrowsersFirstFormat", runningList));
             return;
         }
 
@@ -1344,7 +1651,13 @@ public sealed class MainViewModel : ObservableObject
             BrowserPushRows.Remove(done);
         }
 
-        StatusBannerText = $"Backed up browser profile(s) and blocked {res.RevokedCount} notification origin(s).";
+        if (_cachedShieldPrivacyReport is not null)
+        {
+            UpdateShieldPrivacyHeadlinesAndBentoCards(_cachedShieldPrivacyReport);
+        }
+
+        int revoked = res.RevokedCount;
+        SetLocalizedBanner(loc => loc.Format("Banner_PushBlockedFormat", revoked));
     }
 
     private void ExecuteRemoveSelectedContextGhosts()
@@ -1352,14 +1665,14 @@ public sealed class MainViewModel : ObservableObject
         List<ContextMenuGhostRowViewModel> selected = ContextMenuGhostRows.Where(g => g.IsSelected).ToList();
         if (selected.Count == 0)
         {
-            StatusBannerText = "No orphaned context-menu items selected.";
+            SetLocalizedBanner(loc => loc["Banner_NoGhostsSelected"]);
             return;
         }
 
         int removed = _hygieneManager.RemoveContextMenuGhosts(selected.Select(s => s.Entry), IsDemoMode);
         if (IsDemoMode)
         {
-            StatusBannerText = $"Demo Mode: Simulated backing up & removing {removed} orphaned Explorer context-menu key(s).";
+            SetLocalizedBanner(loc => loc.Format("Banner_DemoGhostsRemovedFormat", removed));
             return;
         }
 
@@ -1368,7 +1681,12 @@ public sealed class MainViewModel : ObservableObject
             ContextMenuGhostRows.Remove(item);
         }
 
-        StatusBannerText = $"Backed up HKCU snapshot and removed {removed} orphaned Explorer context-menu key(s).";
+        if (_cachedShieldPrivacyReport is not null)
+        {
+            UpdateShieldPrivacyHeadlinesAndBentoCards(_cachedShieldPrivacyReport);
+        }
+
+        SetLocalizedBanner(loc => loc.Format("Banner_GhostsRemovedFormat", removed));
     }
 
     private void ExecuteRestoreHygieneSnapshot()
@@ -1383,7 +1701,7 @@ public sealed class MainViewModel : ObservableObject
         {
             ReloadLiveDebloatRows();
         }
-        StatusBannerText = msg;
+        SetRawBanner(msg);
     }
 
     private void OnDebloatRuleSwitched(DebloatRuleRowViewModel row, bool enabled)
@@ -1395,9 +1713,19 @@ public sealed class MainViewModel : ObservableObject
             {
                 HasDriftedDebloatRules = _debloatManager.GetRuleStatuses().Any(r => r.HasDriftedAfterUpdate);
             }
-            StatusBannerText = IsDemoMode
-                ? $"Demo Mode: Simulated HKCU toggle '{row.Title}' ({(enabled ? "Applied" : "Default")})."
-                : $"Saved JSON undo snapshot and updated '{row.Title}'.";
+            if (_cachedShieldPrivacyReport is not null && _currentSection == ToolSection.ShieldPrivacy)
+            {
+                UpdateShieldPrivacyHeadlinesAndBentoCards(_cachedShieldPrivacyReport);
+            }
+
+            DebloatRuleStatus rawStatus = row.Status;
+            SetLocalizedBanner(loc =>
+            {
+                string localizedTitle = WindowsDebloatManager.LocalizeRuleStatus(rawStatus, loc).Title;
+                return IsDemoMode
+                    ? loc.Format("Banner_DemoDebloatToggledFormat", localizedTitle)
+                    : loc.Format("Banner_DebloatUpdatedFormat", localizedTitle);
+            });
         }
     }
 
@@ -1409,9 +1737,14 @@ public sealed class MainViewModel : ObservableObject
         {
             ReloadLiveDebloatRows();
         }
-        StatusBannerText = count > 0
-            ? $"Re-applied {count} setting(s) that drifted after a Windows Update."
-            : "All saved debloat preferences match current HKCU registry state.";
+        if (_cachedShieldPrivacyReport is not null && _currentSection == ToolSection.ShieldPrivacy)
+        {
+            UpdateShieldPrivacyHeadlinesAndBentoCards(_cachedShieldPrivacyReport);
+        }
+
+        SetLocalizedBanner(loc => count > 0
+            ? loc.Format("Banner_ReappliedDriftedFormat", count)
+            : loc["Banner_NoDriftedRules"]);
     }
 
     private void ReloadLiveDebloatRows()
@@ -1429,7 +1762,7 @@ public sealed class MainViewModel : ObservableObject
     {
         OpenFileDialog dlg = new()
         {
-            Title = "Select JPEG or PNG Photos to Squeeze (Originals Backed Up to Recycle Bin)",
+            Title = Localizer["Dlg_SqueezeTitle"],
             Filter = "Photos (*.jpg;*.jpeg;*.png)|*.jpg;*.jpeg;*.png",
             Multiselect = true
         };
@@ -1451,16 +1784,17 @@ public sealed class MainViewModel : ObservableObject
             }
         }
 
-        StatusBannerText = squeezedCount > 0
-            ? $"Squeezed {squeezedCount} photo(s) and saved {ByteFormatter.Format(savedTotal)} (originals moved safely to Recycle Bin)."
-            : "Selected photos are already optimally compressed.";
+        string formattedSaved = ByteFormatter.Format(savedTotal);
+        SetLocalizedBanner(loc => squeezedCount > 0
+            ? loc.Format("Banner_SqueezedPhotosFormat", squeezedCount, formattedSaved)
+            : loc["Banner_PhotosAlreadyOptimal"]);
     }
 
     private void ExecuteExportHistoryLog()
     {
         SaveFileDialog dlg = new()
         {
-            Title = "Export ClearMyWindows Cleanup Audit Log",
+            Title = Localizer["Dlg_ExportLogTitle"],
             Filter = "Plain Text Audit Log (*.txt)|*.txt",
             FileName = $"ClearMyWindows-CleanupLog-{DateTime.Now:yyyyMMdd}.txt"
         };
@@ -1470,8 +1804,9 @@ public sealed class MainViewModel : ObservableObject
             return;
         }
 
-        _historyStore.ExportPlainTextLog(dlg.FileName);
-        StatusBannerText = $"Exported cleanup audit & restore log to {dlg.FileName}.";
+        string exportedFile = dlg.FileName;
+        _historyStore.ExportPlainTextLog(exportedFile);
+        SetLocalizedBanner(loc => loc.Format("Banner_ExportedAuditLogFormat", exportedFile));
     }
 
     private void ExecuteCyclePreviewSchedule()
@@ -1489,14 +1824,21 @@ public sealed class MainViewModel : ObservableObject
         string exe = Environment.ProcessPath ?? "ClearMyWindows.exe";
         (_, string msg) = _schedulerManager.ApplySchedule(nextFreq, nextGb, exe, IsDemoMode);
         UpdateScheduleLabelFromSettings(new PreviewScheduleSettings(nextFreq, nextGb));
-        StatusBannerText = msg;
+        SetRawBanner(msg);
     }
 
     private void UpdateScheduleLabelFromSettings(PreviewScheduleSettings s)
     {
-        ScheduleButtonLabel = s.Frequency == PreviewScheduleFrequency.Off
-            ? "Preview Schedule: Off"
-            : $"Schedule: {s.Frequency} (< {s.LowStorageThresholdGb} GB alert)";
+        if (s.Frequency == PreviewScheduleFrequency.Off)
+        {
+            ScheduleButtonLabel = Localizer["Sched_Off"];
+            return;
+        }
+
+        string freqLabel = s.Frequency == PreviewScheduleFrequency.Weekly
+            ? Localizer["Sched_Freq_Weekly"]
+            : Localizer["Sched_Freq_Daily"];
+        ScheduleButtonLabel = Localizer.Format("Sched_ActiveFormat", freqLabel, s.LowStorageThresholdGb);
     }
 
     public async Task OpenCustomSpaceLensFolderAsync(string targetFolderPath)
@@ -1525,23 +1867,25 @@ public sealed class MainViewModel : ObservableObject
             string current = Clipboard.ContainsText() ? Clipboard.GetText() : string.Empty;
             if (string.IsNullOrWhiteSpace(current))
             {
-                StatusBannerText = "Clipboard does not currently contain text or URLs.";
+                SetLocalizedBanner(loc => loc["Banner_ClipboardEmpty"]);
                 return;
             }
 
             ClipboardSanitizeResult result = ClipboardSanitizer.SanitizeText(current);
             if (!result.WasModified)
             {
-                StatusBannerText = "Clipboard URLs are already clean (0 tracking parameters found).";
+                SetLocalizedBanner(loc => loc["Banner_ClipboardAlreadyClean"]);
                 return;
             }
 
             Clipboard.SetText(result.SanitizedText);
-            StatusBannerText = $"Stripped {result.ParametersStrippedCount} tracking parameter(s) ({string.Join(", ", result.StrippedParameterNames.Take(5))}) across {result.UrlsCleanedCount} URL(s).";
+            int strippedCount = result.ParametersStrippedCount;
+            int urlsCount = result.UrlsCleanedCount;
+            SetLocalizedBanner(loc => loc.Format("Banner_ClipboardCleanedFormat", strippedCount, urlsCount));
         }
         catch (Exception ex)
         {
-            StatusBannerText = $"Clipboard access error: {ex.Message}";
+            SetRawBanner(ex.Message);
         }
     }
 
@@ -1549,7 +1893,7 @@ public sealed class MainViewModel : ObservableObject
     {
         OpenFileDialog dlg = new()
         {
-            Title = "Select Images or Office Documents to Scrub Metadata Offline",
+            Title = Localizer["Dlg_ScrubTitle"],
             Filter = "Images & Office Files (*.jpg;*.jpeg;*.png;*.webp;*.docx;*.xlsx;*.pptx)|*.jpg;*.jpeg;*.png;*.webp;*.docx;*.xlsx;*.pptx",
             Multiselect = true
         };
@@ -1571,17 +1915,18 @@ public sealed class MainViewModel : ObservableObject
             }
         }
 
-        StatusBannerText = $"Wrote {filesScrubbed} clean '.clean' copy/copies ({totalFields} EXIF/GPS/XMP/Office metadata fields stripped).";
+        SetLocalizedBanner(loc => loc.Format("Banner_ScrubbedMetadataFormat", filesScrubbed, totalFields));
     }
 
     private async Task ExecuteCompactVhdxAsync(VhdxDiskRowViewModel row)
     {
-        StatusBannerText = $"Compacting {row.DisplayName} via Win32 VirtDisk.dll…";
+        string displayName = row.DisplayName;
+        SetLocalizedBanner(loc => loc.Format("Banner_CompactingVhdxFormat", displayName));
         VhdxCompactResult res = await _vhdxCompactor.CompactVirtualDiskAsync(
             row.FilePath,
             shutdownWslFirst: true,
             isDemoMode: IsDemoMode);
-        StatusBannerText = res.Message;
+        SetRawBanner(res.Message);
     }
 
     private async Task ExecuteCleanSupersededDriversAsync()
@@ -1592,7 +1937,7 @@ public sealed class MainViewModel : ObservableObject
 
         if (selected.Count == 0)
         {
-            StatusBannerText = "No superseded DriverStore packages selected.";
+            SetLocalizedBanner(loc => loc["Banner_NoDriversSelected"]);
             return;
         }
 
@@ -1604,7 +1949,7 @@ public sealed class MainViewModel : ObservableObject
             lastMsg = msg;
             if (needsAdmin)
             {
-                StatusBannerText = msg;
+                SetRawBanner(msg);
                 return;
             }
 
@@ -1618,9 +1963,18 @@ public sealed class MainViewModel : ObservableObject
             }
         }
 
-        StatusBannerText = IsDemoMode
-            ? $"Demo Mode: Simulated removing {removed} superseded DriverStore package(s) via pnputil (latest active driver remained locked)."
-            : (removed > 0 ? $"Removed {removed} superseded driver package(s) via pnputil." : (lastMsg ?? "No driver packages removed."));
+        if (IsDemoMode)
+        {
+            SetLocalizedBanner(loc => loc.Format("Banner_DemoDriversRemovedFormat", removed));
+        }
+        else if (removed > 0)
+        {
+            SetLocalizedBanner(loc => loc.Format("Banner_DriversRemovedFormat", removed));
+        }
+        else
+        {
+            SetRawBanner(lastMsg);
+        }
     }
 
     private void AddStaticBentoCard(string key, string title, string valueText, string subText, string glyph, string accentHex)
@@ -1767,7 +2121,7 @@ public sealed class MainViewModel : ObservableObject
             .ToList();
 
         long selectedBytes = selected.Sum(i => i.SizeBytes);
-        string modeNote = _useRecycleBin ? "Moves safely to Recycle Bin" : "Permanent deletion";
+        string modeNote = _useRecycleBin ? Localizer["Summary_ModeRecycleBin"] : Localizer["Summary_ModePermanent"];
 
         if (selected.Count == 0)
         {
@@ -1777,7 +2131,7 @@ public sealed class MainViewModel : ObservableObject
         else
         {
             string formatted = ByteFormatter.Format(selectedBytes);
-            SelectedSummaryText = $"{formatted} selected ({selected.Count} items) · {modeNote}";
+            SelectedSummaryText = Localizer.Format("Summary_SelectedFormat", formatted, selected.Count, modeNote);
             CleanButtonText = $"{Localizer["Btn_Clean"]} {formatted}";
         }
 
@@ -1802,7 +2156,9 @@ public sealed class MainViewModel : ObservableObject
 
         if (result.WasDemoNoOp)
         {
-            StatusBannerText = $"Demo Mode: Simulated cleaning {ByteFormatter.Format(result.ReclaimedBytes)} ({result.DeletedCount} items) to Recycle Bin — zero files touched.";
+            string demoBytes = ByteFormatter.Format(result.ReclaimedBytes);
+            int demoCount = result.DeletedCount;
+            SetLocalizedBanner(loc => loc.Format("Banner_DemoCleanFormat", demoBytes, demoCount));
             return;
         }
 
@@ -1812,7 +2168,7 @@ public sealed class MainViewModel : ObservableObject
 
         if (result.DeletedCount > 0)
         {
-            _historyStore.RecordBatch(CurrentDescriptor.NavTitle, toClean.Select(vm => vm.Item), result);
+            _historyStore.RecordBatch(SectionThemeCatalog.Get(_currentSection).NavTitle, toClean.Select(vm => vm.Item), result);
         }
 
         _allCurrentChecklistItems.RemoveAll(vm => cleanedPaths.Contains(vm.Path));
@@ -1820,9 +2176,12 @@ public sealed class MainViewModel : ObservableObject
         RecalculateSelectionSummary();
         RefreshSystemHealthPill();
 
-        string binSuffix = result.UsedRecycleBin ? "to the Windows Recycle Bin" : "permanently";
-        string lockedNote = result.SkippedLockedCount > 0 ? $" ({result.SkippedLockedCount} active/locked items skipped)" : string.Empty;
-        StatusBannerText = $"Reclaimed {ByteFormatter.Format(result.ReclaimedBytes)} ({result.DeletedCount} items moved {binSuffix}){lockedNote}.";
+        string reclaimedFormatted = ByteFormatter.Format(result.ReclaimedBytes);
+        int deletedCount = result.DeletedCount;
+        bool usedBin = result.UsedRecycleBin;
+        SetLocalizedBanner(loc => usedBin
+            ? loc.Format("Banner_CleanReclaimedBinFormat", reclaimedFormatted, deletedCount)
+            : loc.Format("Banner_CleanReclaimedPermFormat", reclaimedFormatted, deletedCount));
     }
 
     private void RefreshWingetCommandStates()
@@ -1837,12 +2196,12 @@ public sealed class MainViewModel : ObservableObject
     {
         if (!_isWingetOptInEnabled)
         {
-            StatusBannerText = "Enable 'Opt-In App Updater' first — network access is strictly disabled by default.";
+            SetLocalizedBanner(loc => loc["Banner_EnableOptInUpdaterFirst"]);
             return;
         }
 
         IsWingetBusy = true;
-        WingetStatusLine = $"Running '{WingetUpdaterManager.CheckPreviewCommandText}'…";
+        WingetStatusLine = Localizer.Format("Updater_RunningCheckFormat", WingetUpdaterManager.CheckPreviewCommandText);
         try
         {
             WingetCheckResult res = await _wingetUpdater.CheckWithoutInstallingAsync(
@@ -1855,13 +2214,19 @@ public sealed class MainViewModel : ObservableObject
                 WingetUpdateRows.Add(new WingetUpdateRowViewModel(candidate, RefreshWingetCommandStates));
             }
 
-            WingetStatusLine = res.Message;
-            StatusBannerText = res.Message;
+            if (_currentSection == ToolSection.Applications && CurrentStage == SectionViewStage.Results && _cachedAppsReport is not null)
+            {
+                UpdateApplicationsHeadlinesAndBentoCards(_cachedAppsReport);
+            }
+
+            SetWingetStatus(_ => res.Message);
+            SetRawBanner(res.Message);
         }
         catch (Exception ex)
         {
-            WingetStatusLine = $"winget preview error: {ex.Message}";
-            StatusBannerText = WingetStatusLine;
+            string errLine = $"winget: {ex.Message}";
+            SetWingetStatus(_ => errLine);
+            SetRawBanner(errLine);
         }
         finally
         {
@@ -1873,19 +2238,19 @@ public sealed class MainViewModel : ObservableObject
     {
         if (!_isWingetOptInEnabled)
         {
-            StatusBannerText = "Enable 'Opt-In App Updater' first before running winget upgrades.";
+            SetLocalizedBanner(loc => loc["Banner_EnableOptInUpdaterFirst"]);
             return;
         }
 
         List<WingetUpdateRowViewModel> selectedRows = WingetUpdateRows.Where(r => r.IsSelected).ToList();
         if (selectedRows.Count == 0)
         {
-            StatusBannerText = "Check at least one package update to upgrade.";
+            SetLocalizedBanner(loc => loc["Banner_SelectWingetPackage"]);
             return;
         }
 
         IsWingetBusy = true;
-        WingetStatusLine = $"Upgrading {selectedRows.Count} selected package(s) via winget…";
+        WingetStatusLine = Localizer.Format("Updater_UpgradingSelectedFormat", selectedRows.Count);
         try
         {
             WingetUpgradeResult res = await _wingetUpdater.UpgradeSelectedAsync(
@@ -1901,13 +2266,19 @@ public sealed class MainViewModel : ObservableObject
                 }
             }
 
-            WingetStatusLine = res.Message;
-            StatusBannerText = res.Message;
+            if (_currentSection == ToolSection.Applications && CurrentStage == SectionViewStage.Results && _cachedAppsReport is not null)
+            {
+                UpdateApplicationsHeadlinesAndBentoCards(_cachedAppsReport);
+            }
+
+            SetWingetStatus(_ => res.Message);
+            SetRawBanner(res.Message);
         }
         catch (Exception ex)
         {
-            WingetStatusLine = $"winget upgrade error: {ex.Message}";
-            StatusBannerText = WingetStatusLine;
+            string errLine = $"winget: {ex.Message}";
+            SetWingetStatus(_ => errLine);
+            SetRawBanner(errLine);
         }
         finally
         {
@@ -1944,31 +2315,30 @@ public sealed class MainViewModel : ObservableObject
 
     private void LaunchAppUninstaller(InstalledAppInfo app)
     {
+        string displayName = app.DisplayName;
         if (IsDemoMode)
         {
-            StatusBannerText = $"Demo Mode: Simulated launching official uninstaller for {app.DisplayName}.";
+            SetLocalizedBanner(loc => loc.Format("Banner_DemoLaunchUninstallerFormat", displayName));
             return;
         }
 
         bool started = _appScanner.LaunchOfficialUninstaller(app, isDemoMode: false);
-        StatusBannerText = started
-            ? $"Launched official vendor uninstaller for {app.DisplayName}."
-            : $"Could not launch uninstaller for {app.DisplayName}.";
+        SetLocalizedBanner(loc => started
+            ? loc.Format("Banner_LaunchedUninstallerFormat", displayName)
+            : loc.Format("Banner_UninstallerFailedFormat", displayName));
     }
 
     private void ExecuteEmptyRecycleBin()
     {
         if (IsDemoMode)
         {
-            StatusBannerText = "Demo Mode: Simulated emptying Windows Recycle Bin (no files modified).";
+            SetLocalizedBanner(loc => loc["Banner_DemoEmptyRecycleBin"]);
             return;
         }
 
         bool ok = _cleaner.EmptySystemRecycleBin();
         RefreshSystemHealthPill();
-        StatusBannerText = ok
-            ? "Windows Recycle Bin emptied."
-            : "Recycle Bin is already empty.";
+        SetLocalizedBanner(loc => ok ? loc["Banner_RecycleBinEmptied"] : loc["Banner_RecycleBinAlreadyEmpty"]);
     }
 
     public void AddPathToExclusions(string? path)
@@ -1983,11 +2353,11 @@ public sealed class MainViewModel : ObservableObject
             _allCurrentChecklistItems.RemoveAll(i => _exclusionStore.IsExcluded(i.Path));
             ApplyActiveFilters();
             RecalculateSelectionSummary();
-            StatusBannerText = $"Added '{path}' to persistent exclusions.";
+            SetLocalizedBanner(loc => loc.Format("Banner_ExclusionAddedFormat", path));
         }
         else
         {
-            StatusBannerText = $"'{path}' is already in exclusions.";
+            SetLocalizedBanner(loc => loc.Format("Banner_ExclusionExistsFormat", path));
         }
     }
 
@@ -2011,7 +2381,7 @@ public sealed class MainViewModel : ObservableObject
 
         if (IsDemoMode && !File.Exists(path) && !Directory.Exists(path))
         {
-            StatusBannerText = $"Demo Mode path: {path}";
+            SetLocalizedBanner(loc => loc.Format("Banner_DemoPathFormat", path));
             return;
         }
 
@@ -2052,7 +2422,7 @@ public sealed class MainViewModel : ObservableObject
         try
         {
             Clipboard.SetText(text);
-            StatusBannerText = $"Copied to clipboard: {text}";
+            SetLocalizedBanner(loc => loc.Format("Banner_CopiedFormat", text));
         }
         catch (Exception)
         {

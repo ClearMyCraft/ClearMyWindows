@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using ClearMyWindows.Core.Localization;
 using ClearMyWindows.Core.Utilities;
 
 namespace ClearMyWindows.Core.Hygiene;
@@ -304,7 +305,7 @@ public sealed class WindowsDebloatManager
         return false;
     }
 
-    public IReadOnlyList<DebloatRuleStatus> GetRuleStatuses()
+    public IReadOnlyList<DebloatRuleStatus> GetRuleStatuses(AppLocalizer? localizer = null)
     {
         DesiredDebloatStateFile desired = LoadDesiredState();
         List<DebloatRuleStatus> statuses = [];
@@ -315,7 +316,7 @@ public sealed class WindowsDebloatManager
             bool desiredApplied = desired.DesiredApplied.TryGetValue(spec.Id, out bool d) && d;
             bool hasDrifted = desiredApplied && !currentlyApplied;
 
-            statuses.Add(new DebloatRuleStatus
+            DebloatRuleStatus rawStatus = new()
             {
                 Id = spec.Id,
                 Title = spec.Title,
@@ -326,10 +327,39 @@ public sealed class WindowsDebloatManager
                 IsApplied = currentlyApplied,
                 DesiredByUser = desiredApplied,
                 HasDriftedAfterUpdate = hasDrifted
-            });
+            };
+
+            statuses.Add(localizer is null ? rawStatus : LocalizeRuleStatus(rawStatus, localizer));
         }
 
         return statuses;
+    }
+
+    public static DebloatRuleStatus LocalizeRuleStatus(DebloatRuleStatus status, AppLocalizer localizer)
+    {
+        ArgumentNullException.ThrowIfNull(status);
+        ArgumentNullException.ThrowIfNull(localizer);
+
+        string slug = status.Id.Replace('-', '_');
+        string titleKey = $"Debloat_{slug}_Title";
+        string descKey = $"Debloat_{slug}_Desc";
+        string safeKey = $"Debloat_{slug}_Safe";
+
+        string localizedCategory = status.Category switch
+        {
+            "AI & Recall" => localizer["Debloat_Cat_AIRecall"],
+            "Cloud & Browser" => localizer["Debloat_Cat_CloudBrowser"],
+            "Shell & Search" => localizer["Debloat_Cat_ShellSearch"],
+            _ => status.Category
+        };
+
+        return status with
+        {
+            Title = AppLocalizer.HasKeyInLocale(titleKey, localizer.CurrentLanguage) ? localizer[titleKey] : status.Title,
+            Category = localizedCategory,
+            Description = AppLocalizer.HasKeyInLocale(descKey, localizer.CurrentLanguage) ? localizer[descKey] : status.Description,
+            SafetyReason = AppLocalizer.HasKeyInLocale(safeKey, localizer.CurrentLanguage) ? localizer[safeKey] : status.SafetyReason
+        };
     }
 
     public bool ApplyRule(string ruleId, bool enableDebloat, bool isDemoMode = false)

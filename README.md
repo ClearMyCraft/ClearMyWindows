@@ -85,7 +85,7 @@ Requires the **.NET 8.0 SDK** on Windows 10 (21H2+) or Windows 11:
 git clone https://github.com/ClearMyCraft/ClearMyWindows.git
 cd ClearMyWindows
 dotnet test ClearMyWindows.sln --configuration Release
-pwsh scripts/package.ps1 -Version 0.2.0-local
+pwsh scripts/package.ps1 -Version 0.2.1-local
 .\publish\win-x64\ClearMyWindows.exe --demo
 ```
 

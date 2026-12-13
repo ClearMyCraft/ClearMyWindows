@@ -4,6 +4,7 @@ using ClearMyWindows.App.Themes;
 using ClearMyWindows.Core.Diagnostics;
 using ClearMyWindows.Core.History;
 using ClearMyWindows.Core.Hygiene;
+using ClearMyWindows.Core.Localization;
 using ClearMyWindows.Core.Models;
 using ClearMyWindows.Core.Updater;
 using ClearMyWindows.Core.Utilities;
@@ -12,12 +13,31 @@ namespace ClearMyWindows.App.ViewModels;
 
 public sealed class BentoCardViewModel : ObservableObject
 {
+    private string _title = string.Empty;
+    private string _formattedBytes = string.Empty;
+    private string _itemCountText = string.Empty;
     private bool _isActiveFilter;
 
     public required string Key { get; init; }
-    public required string Title { get; init; }
-    public required string FormattedBytes { get; init; }
-    public required string ItemCountText { get; init; }
+
+    public required string Title
+    {
+        get => _title;
+        set => SetProperty(ref _title, value);
+    }
+
+    public required string FormattedBytes
+    {
+        get => _formattedBytes;
+        set => SetProperty(ref _formattedBytes, value);
+    }
+
+    public required string ItemCountText
+    {
+        get => _itemCountText;
+        set => SetProperty(ref _itemCountText, value);
+    }
+
     public required string IconGlyph { get; init; }
     public required Brush AccentBrush { get; init; }
     public required Brush TileGlowBrush { get; init; }
@@ -29,15 +49,26 @@ public sealed class BentoCardViewModel : ObservableObject
     }
 }
 
+public sealed record LocalizedScanItemCopy(
+    string Title,
+    string SubtitleCore,
+    string? WarningBadge,
+    string SafetyReason);
+
 public sealed class SelectableScanItemViewModel : ObservableObject
 {
     private readonly Action _onSelectionChanged;
+    private readonly Func<AppLocalizer, LocalizedScanItemCopy>? _customLocalizer;
     private bool _isSelected;
 
-    public SelectableScanItemViewModel(ScanItem item, Action onSelectionChanged)
+    public SelectableScanItemViewModel(
+        ScanItem item,
+        Action onSelectionChanged,
+        Func<AppLocalizer, LocalizedScanItemCopy>? customLocalizer = null)
     {
         Item = item;
         _onSelectionChanged = onSelectionChanged;
+        _customLocalizer = customLocalizer;
         _isSelected = !item.IsReadOnly && item.IsSelectedByDefault;
 
         (Brush bg, Brush fg) = ResolveBadgeBrushes(item.SafetyLevel);
@@ -46,14 +77,37 @@ public sealed class SelectableScanItemViewModel : ObservableObject
     }
 
     public ScanItem Item { get; }
-    public string Title => Item.Title;
+
+    public string Title => _customLocalizer is not null
+        ? _customLocalizer(AppLocalizer.Instance).Title
+        : AppLocalizer.Instance.LocalizeItemTitle(Item.Title);
+
     public string Path => Item.Path;
-    public string Subtitle => $"{Item.Subtitle} · Why safe: {Item.SafetyReason}";
+
+    public string Subtitle
+    {
+        get
+        {
+            AppLocalizer loc = AppLocalizer.Instance;
+            if (_customLocalizer is not null)
+            {
+                LocalizedScanItemCopy copy = _customLocalizer(loc);
+                return $"{copy.SubtitleCore} · {loc["WhySafe_Prefix"]}: {copy.SafetyReason}";
+            }
+
+            return $"{Item.Subtitle} · {loc["WhySafe_Prefix"]}: {loc.LocalizeSafetyReason(Item.SafetyReason)}";
+        }
+    }
+
     public string CategoryKey => Item.CategoryKey;
     public long SizeBytes => Item.SizeBytes;
     public string FormattedSize => ByteFormatter.Format(Item.SizeBytes);
     public bool CanToggle => !Item.IsReadOnly;
-    public string? WarningBadge => Item.WarningBadge;
+
+    public string? WarningBadge => _customLocalizer is not null
+        ? _customLocalizer(AppLocalizer.Instance).WarningBadge
+        : AppLocalizer.Instance.LocalizeWarningBadge(Item.WarningBadge);
+
     public bool HasWarningBadge => !string.IsNullOrWhiteSpace(Item.WarningBadge);
     public Brush BadgeBackground { get; }
     public Brush BadgeForeground { get; }
@@ -73,6 +127,13 @@ public sealed class SelectableScanItemViewModel : ObservableObject
                 _onSelectionChanged();
             }
         }
+    }
+
+    public void RefreshLocalizedText()
+    {
+        OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(Subtitle));
+        OnPropertyChanged(nameof(WarningBadge));
     }
 
     private static (Brush Background, Brush Foreground) ResolveBadgeBrushes(CleanupSafetyLevel level)
@@ -102,7 +163,7 @@ public sealed class SelectableScanItemViewModel : ObservableObject
     }
 }
 
-public sealed class InstalledAppRowViewModel
+public sealed class InstalledAppRowViewModel : ObservableObject
 {
     public InstalledAppRowViewModel(InstalledAppInfo app)
     {
@@ -116,11 +177,13 @@ public sealed class InstalledAppRowViewModel
         : $"{App.Publisher} · v{App.DisplayVersion}";
     public string HiveBadge => App.RegistryHiveName;
     public string FormattedSize => App.EstimatedSizeBytes > 0 ? ByteFormatter.Format(App.EstimatedSizeBytes) : "—";
-    public string InstallLocationText => App.InstallLocation ?? "Managed Windows Installer package";
+    public string InstallLocationText => App.InstallLocation ?? AppLocalizer.Instance["Apps_ManagedInstallerPackage"];
     public string Path => App.InstallLocation ?? App.DisplayName;
+
+    public void RefreshLocalizedText() => OnPropertyChanged(nameof(InstallLocationText));
 }
 
-public sealed class SpaceLensRowViewModel
+public sealed class SpaceLensRowViewModel : ObservableObject
 {
     public SpaceLensRowViewModel(SpaceLensNode node, long maxSiblingBytes)
     {
@@ -139,11 +202,13 @@ public sealed class SpaceLensRowViewModel
     public bool CanDrillIn => Node.IsDirectory && Node.Children.Count > 0;
     public string IconGlyph => Node.IsDirectory ? "\uE8B7" : "\uE7C3";
     public string MetaSubtitle => Node.IsDirectory
-        ? $"{Node.FileCount:N0} files · {Node.DirectoryCount:N0} folders"
-        : "File";
+        ? AppLocalizer.Instance.Format("SpaceLens_FolderCountsFormat", Node.FileCount, Node.DirectoryCount)
+        : AppLocalizer.Instance["SpaceLens_FileLabel"];
+
+    public void RefreshLocalizedText() => OnPropertyChanged(nameof(MetaSubtitle));
 }
 
-public sealed class StartupRowViewModel
+public sealed class StartupRowViewModel : ObservableObject
 {
     public StartupRowViewModel(StartupEntry entry)
     {
@@ -160,10 +225,25 @@ public sealed class StartupRowViewModel
     public string Name => Entry.Name;
     public string Command => Entry.Command;
     public string Path => Entry.Command;
-    public string Source => Entry.Source;
-    public string ImpactLabel => $"{Entry.ImpactLabel} impact";
+    public string Source => Entry.Source.Equals("Startup Folder", StringComparison.OrdinalIgnoreCase)
+        ? AppLocalizer.Instance["Perf_SourceStartupFolder"]
+        : Entry.Source;
+
+    public string ImpactLabel => Entry.ImpactLabel switch
+    {
+        "High" => AppLocalizer.Instance["Perf_ImpactHigh"],
+        "Medium" => AppLocalizer.Instance["Perf_ImpactMedium"],
+        _ => AppLocalizer.Instance["Perf_ImpactLow"]
+    };
+
     public Brush ImpactBackground { get; }
     public Brush ImpactForeground { get; }
+
+    public void RefreshLocalizedText()
+    {
+        OnPropertyChanged(nameof(Source));
+        OnPropertyChanged(nameof(ImpactLabel));
+    }
 
     private static SolidColorBrush FreezeBrush(string hex)
     {
@@ -173,7 +253,7 @@ public sealed class StartupRowViewModel
     }
 }
 
-public sealed class ProcessRowViewModel
+public sealed class ProcessRowViewModel : ObservableObject
 {
     public ProcessRowViewModel(ProcessResourceInfo process, long maxWorkingSet)
     {
@@ -200,12 +280,12 @@ public sealed class BrowserPushGrantRowViewModel : ObservableObject
         Grant = grant;
         _onChanged = onChanged;
         _isSelected = grant.IsSelectedByDefault;
-        (RiskBadgeText, BadgeBackground, BadgeForeground) = grant.RiskLevel switch
+        (BadgeBackground, BadgeForeground) = grant.RiskLevel switch
         {
-            BrowserPushRiskLevel.HighRiskScareware => ("Scareware / Spam", Freeze("#36EF4444"), Freeze("#FCA5A5")),
-            BrowserPushRiskLevel.Suspicious => ("Suspicious", Freeze("#36F59E0B"), Freeze("#FCD34D")),
-            BrowserPushRiskLevel.Trusted => ("Trusted · Keep", Freeze("#2810B981"), Freeze("#6EE7B7")),
-            _ => ("Allowed", Freeze("#2694A3B8"), Freeze("#CBD5E1"))
+            BrowserPushRiskLevel.HighRiskScareware => (Freeze("#36EF4444"), Freeze("#FCA5A5")),
+            BrowserPushRiskLevel.Suspicious => (Freeze("#36F59E0B"), Freeze("#FCD34D")),
+            BrowserPushRiskLevel.Trusted => (Freeze("#2810B981"), Freeze("#6EE7B7")),
+            _ => (Freeze("#2694A3B8"), Freeze("#CBD5E1"))
         };
     }
 
@@ -213,7 +293,15 @@ public sealed class BrowserPushGrantRowViewModel : ObservableObject
     public string Origin => Grant.Origin;
     public string BrowserAndProfile => $"{Grant.BrowserName} ({Grant.ProfileName})";
     public string ReasonSubtitle => string.Join(" · ", Grant.RiskReasons);
-    public string RiskBadgeText { get; }
+
+    public string RiskBadgeText => Grant.RiskLevel switch
+    {
+        BrowserPushRiskLevel.HighRiskScareware => AppLocalizer.Instance["PushRisk_Scareware"],
+        BrowserPushRiskLevel.Suspicious => AppLocalizer.Instance["PushRisk_Suspicious"],
+        BrowserPushRiskLevel.Trusted => AppLocalizer.Instance["PushRisk_Trusted"],
+        _ => AppLocalizer.Instance["PushRisk_Allowed"]
+    };
+
     public Brush BadgeBackground { get; }
     public Brush BadgeForeground { get; }
 
@@ -228,6 +316,8 @@ public sealed class BrowserPushGrantRowViewModel : ObservableObject
             }
         }
     }
+
+    public void RefreshLocalizedText() => OnPropertyChanged(nameof(RiskBadgeText));
 
     private static SolidColorBrush Freeze(string hex)
     {
@@ -288,7 +378,7 @@ public sealed class ContextMenuGhostRowViewModel : ObservableObject
     }
 }
 
-public sealed class VhdxDiskRowViewModel
+public sealed class VhdxDiskRowViewModel : ObservableObject
 {
     public VhdxDiskRowViewModel(VhdxDiskEntry entry)
     {
@@ -314,12 +404,27 @@ public sealed class DriverPackageRowViewModel : ObservableObject
 
     public DriverPackageEntry Entry { get; }
     public string Title => $"{Entry.ProviderName} · {Entry.ClassName} ({Entry.PublishedInfName})";
-    public string Subtitle => string.IsNullOrEmpty(Entry.DriverVersion)
-        ? $"{Entry.OriginalInfName} · {Entry.ProtectionReason}"
-        : $"v{Entry.DriverVersion} · {Entry.OriginalInfName} · {Entry.ProtectionReason}";
-    public string FormattedSize => Entry.SizeBytes > 0 ? ByteFormatter.Format(Entry.SizeBytes) : "System";
+
+    public string Subtitle
+    {
+        get
+        {
+            string localizedReason = LocalizeDriverProtectionReason(AppLocalizer.Instance);
+            return string.IsNullOrEmpty(Entry.DriverVersion)
+                ? $"{Entry.OriginalInfName} · {localizedReason}"
+                : $"v{Entry.DriverVersion} · {Entry.OriginalInfName} · {localizedReason}";
+        }
+    }
+
+    public string FormattedSize => Entry.SizeBytes > 0
+        ? ByteFormatter.Format(Entry.SizeBytes)
+        : AppLocalizer.Instance["Sys_DriverSizeSystem"];
+
     public bool CanToggle => !Entry.IsProtectedLatest;
-    public string StatusBadge => Entry.IsProtectedLatest ? "Locked · Latest" : "Superseded";
+
+    public string StatusBadge => Entry.IsProtectedLatest
+        ? AppLocalizer.Instance["Sys_DriverBadgeLocked"]
+        : AppLocalizer.Instance["Sys_DriverBadgeSuperseded"];
 
     public bool IsSelected
     {
@@ -331,6 +436,33 @@ public sealed class DriverPackageRowViewModel : ObservableObject
                 SetProperty(ref _isSelected, value);
             }
         }
+    }
+
+    public void RefreshLocalizedText()
+    {
+        OnPropertyChanged(nameof(Subtitle));
+        OnPropertyChanged(nameof(FormattedSize));
+        OnPropertyChanged(nameof(StatusBadge));
+    }
+
+    private string LocalizeDriverProtectionReason(AppLocalizer loc)
+    {
+        if (!Entry.IsProtectedLatest)
+        {
+            return loc["Sys_DriverReasonSuperseded"];
+        }
+
+        if (Entry.ProtectionReason.Equals("Protected Microsoft system driver", StringComparison.OrdinalIgnoreCase))
+        {
+            return loc["Sys_DriverReasonMicrosoft"];
+        }
+
+        if (Entry.ProtectionReason.Equals("Latest installed version for this driver INF", StringComparison.OrdinalIgnoreCase))
+        {
+            return loc["Sys_DriverReasonLatestInf"];
+        }
+
+        return loc.Format("Sys_DriverReasonLatestLockedFormat", Entry.ProviderName, Entry.ClassName);
     }
 }
 
@@ -347,10 +479,13 @@ public sealed class DebloatRuleRowViewModel : ObservableObject
     }
 
     public DebloatRuleStatus Status { get; }
+    private DebloatRuleStatus Localized => WindowsDebloatManager.LocalizeRuleStatus(Status, AppLocalizer.Instance);
+
     public string Id => Status.Id;
-    public string Title => Status.Title;
+    public string Title => Localized.Title;
+    public string Description => Localized.Description;
     public string RegistryLine => Status.RegistryDisplayPath;
-    public string WhySafeLine => $"Why safe: {Status.SafetyReason}";
+    public string WhySafeLine => $"{AppLocalizer.Instance["WhySafe_Prefix"]}: {Localized.SafetyReason}";
     public bool HasDrifted => Status.HasDriftedAfterUpdate;
 
     public bool IsApplied
@@ -364,9 +499,16 @@ public sealed class DebloatRuleRowViewModel : ObservableObject
             }
         }
     }
+
+    public void RefreshLocalizedText()
+    {
+        OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(Description));
+        OnPropertyChanged(nameof(WhySafeLine));
+    }
 }
 
-public sealed class SystemStoragePartRowViewModel
+public sealed class SystemStoragePartRowViewModel : ObservableObject
 {
     public SystemStoragePartRowViewModel(SystemStorageBreakdownPart part)
     {
@@ -374,18 +516,28 @@ public sealed class SystemStoragePartRowViewModel
     }
 
     public SystemStorageBreakdownPart Part { get; }
-    public string Title => Part.Title;
+    private SystemStorageBreakdownPart Localized => SystemDataExplainer.LocalizePart(Part, AppLocalizer.Instance);
+
+    public string Title => Localized.Title;
     public string FormattedSize => ByteFormatter.Format(Part.SizeBytes);
-    public string Explanation => $"{Part.PlainEnglishExplanation} → {Part.RecommendedAction}";
+    public string Explanation => $"{Localized.PlainEnglishExplanation} → {Localized.RecommendedAction}";
+
     public string KindBadge => Part.ManagementKind switch
     {
-        SystemStorageManagementKind.OsManagedDoNotTouch => "OS-Managed",
-        SystemStorageManagementKind.SafeToClean => "Safe Cache",
-        _ => "Guided Action"
+        SystemStorageManagementKind.OsManagedDoNotTouch => AppLocalizer.Instance["Sys_KindOsManaged"],
+        SystemStorageManagementKind.SafeToClean => AppLocalizer.Instance["Sys_KindSafeCache"],
+        _ => AppLocalizer.Instance["Sys_KindGuidedAction"]
     };
+
+    public void RefreshLocalizedText()
+    {
+        OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(Explanation));
+        OnPropertyChanged(nameof(KindBadge));
+    }
 }
 
-public sealed class KnownBugRowViewModel
+public sealed class KnownBugRowViewModel : ObservableObject
 {
     public KnownBugRowViewModel(KnownStorageBugFinding bug)
     {
@@ -393,12 +545,20 @@ public sealed class KnownBugRowViewModel
     }
 
     public KnownStorageBugFinding Bug { get; }
-    public string Title => Bug.Title;
+    private KnownStorageBugFinding Localized => SystemDataExplainer.LocalizeBug(Bug, AppLocalizer.Instance);
+
+    public string Title => Localized.Title;
     public string FormattedSize => ByteFormatter.Format(Bug.SizeBytes);
-    public string Advice => $"{Bug.PlainEnglishDiagnosis} {Bug.SafeRemediationAdvice}";
+    public string Advice => $"{Localized.PlainEnglishDiagnosis} {Localized.SafeRemediationAdvice}";
+
+    public void RefreshLocalizedText()
+    {
+        OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(Advice));
+    }
 }
 
-public sealed class CleanupHistoryRowViewModel
+public sealed class CleanupHistoryRowViewModel : ObservableObject
 {
     public CleanupHistoryRowViewModel(CleanupBatchRecord batch)
     {
@@ -406,14 +566,31 @@ public sealed class CleanupHistoryRowViewModel
     }
 
     public CleanupBatchRecord Batch { get; }
+
     public string HeaderText => string.Create(
         CultureInfo.InvariantCulture,
-        $"{Batch.TimestampUtc:yyyy-MM-dd HH:mm} · {Batch.SourceSection}");
+        $"{Batch.TimestampUtc:yyyy-MM-dd HH:mm} · {AppLocalizer.Instance.LocalizeSectionName(Batch.SourceSection)}");
+
     public string FormattedSize => ByteFormatter.Format(Batch.ReclaimedBytes);
-    public string Subtitle => $"{Batch.DeletedCount} items · {(Batch.SentToRecycleBin ? "Recycle Bin (restorable)" : "Direct")}";
+
+    public string Subtitle
+    {
+        get
+        {
+            AppLocalizer loc = AppLocalizer.Instance;
+            string mode = Batch.SentToRecycleBin ? loc["Sys_HistoryModeRecycleBin"] : loc["Sys_HistoryModeDirect"];
+            return loc.Format("Sys_HistoryRowSubFormat", Batch.DeletedCount, mode);
+        }
+    }
+
+    public void RefreshLocalizedText()
+    {
+        OnPropertyChanged(nameof(HeaderText));
+        OnPropertyChanged(nameof(Subtitle));
+    }
 }
 
-public sealed class TrendDeltaRowViewModel
+public sealed class TrendDeltaRowViewModel : ObservableObject
 {
     public TrendDeltaRowViewModel(CategoryGrowthDelta delta)
     {
@@ -421,10 +598,12 @@ public sealed class TrendDeltaRowViewModel
     }
 
     public CategoryGrowthDelta Delta { get; }
-    public string CategoryTitle => Delta.CategoryTitle;
+    public string CategoryTitle => AppLocalizer.Instance.LocalizeCategoryTitle(Delta.CategoryTitle, Delta.CategoryTitle);
     public string FormattedDelta => Delta.DeltaBytes >= 0
         ? $"+{ByteFormatter.Format(Delta.DeltaBytes)}"
         : $"-{ByteFormatter.Format(Math.Abs(Delta.DeltaBytes))}";
+
+    public void RefreshLocalizedText() => OnPropertyChanged(nameof(CategoryTitle));
 }
 
 public sealed class WingetUpdateRowViewModel : ObservableObject
@@ -444,7 +623,7 @@ public sealed class WingetUpdateRowViewModel : ObservableObject
     public string PackageId => Candidate.PackageId;
     public string VersionTransition => $"{Candidate.CurrentVersion} → {Candidate.AvailableVersion}";
     public string SourceBadge => Candidate.Source;
-    public string WhySafeLine => $"Why safe: {Candidate.SafetyReason}";
+    public string WhySafeLine => $"{AppLocalizer.Instance["WhySafe_Prefix"]}: {AppLocalizer.Instance.LocalizeSafetyReason(Candidate.SafetyReason)}";
     public string UpgradeCommand => Candidate.UpgradeCommand;
 
     public bool IsSelected
@@ -458,4 +637,6 @@ public sealed class WingetUpdateRowViewModel : ObservableObject
             }
         }
     }
+
+    public void RefreshLocalizedText() => OnPropertyChanged(nameof(WhySafeLine));
 }

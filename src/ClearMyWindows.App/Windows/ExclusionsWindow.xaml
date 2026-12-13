@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:loc="clr-namespace:ClearMyWindows.Core.Localization;assembly=ClearMyWindows.Core"
-        Title="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Excl_Title]}"
+        Title="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Excl_Title], Mode=OneWay}"
         Width="660"
         Height="490"
         WindowStartupLocation="CenterOwner"
@@ -28,8 +28,8 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel>
-                    <TextBlock Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Excl_Title]}" FontSize="20" FontWeight="SemiBold" />
-                    <TextBlock Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Excl_Subtitle]}"
+                    <TextBlock Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Excl_Title], Mode=OneWay}" FontSize="20" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Excl_Subtitle], Mode=OneWay}"
                                Foreground="{StaticResource TextSecondaryBrush}"
                                FontSize="12.5"
                                Margin="0,4,0,0" />
@@ -43,9 +43,10 @@
                           Height="30"
                           Margin="10,0,8,0"
                           VerticalAlignment="Top"
-                          ToolTip="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Header_LanguageTooltip]}" />
+                          ToolTip="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Header_LanguageTooltip], Mode=OneWay}" />
                 <Button Grid.Column="2"
                         Content="&#xE711;"
+                        ToolTip="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Tooltip_Close], Mode=OneWay}"
                         Style="{StaticResource CaptionButtonStyle}"
                         VerticalAlignment="Top"
                         Click="OnCloseClick" />
@@ -75,13 +76,13 @@
                 </Border>
 
                 <Button Grid.Column="1"
-                        Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Excl_Browse]}"
+                        Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Excl_Browse], Mode=OneWay}"
                         Style="{StaticResource GlassPillButtonStyle}"
                         Margin="8,0,0,0"
                         Click="OnBrowseFolderClick" />
 
                 <Button Grid.Column="2"
-                        Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Excl_Add]}"
+                        Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Excl_Add], Mode=OneWay}"
                         Style="{StaticResource GlassPillButtonStyle}"
                         Background="#6366F1"
                         BorderBrush="#818CF8"
@@ -117,7 +118,7 @@
                                                        VerticalAlignment="Center"
                                                        TextTrimming="CharacterEllipsis" />
                                             <Button Grid.Column="1"
-                                                    Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Excl_Remove]}"
+                                                    Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Excl_Remove], Mode=OneWay}"
                                                     Tag="{Binding Path}"
                                                     Style="{StaticResource GlassPillButtonStyle}"
                                                     Padding="10,4"
@@ -131,7 +132,7 @@
                     </ScrollViewer>
 
                     <TextBlock x:Name="EmptyHintText"
-                               Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Excl_EmptyHint]}"
+                               Text="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Excl_EmptyHint], Mode=OneWay}"
                                Foreground="{StaticResource TextMutedBrush}"
                                FontSize="12.5"
                                HorizontalAlignment="Center"
@@ -152,7 +153,7 @@
                            VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis" />
                 <Button Grid.Column="1"
-                        Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Excl_Done]}"
+                        Content="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Excl_Done], Mode=OneWay}"
                         Style="{StaticResource GlassPillButtonStyle}"
                         Padding="20,7"
                         Click="OnCloseClick" />

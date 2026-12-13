@@ -10,7 +10,7 @@
     <AssemblyName>ClearMyWindows</AssemblyName>
     <RootNamespace>ClearMyWindows.App</RootNamespace>
     <ApplicationIcon>..\..\Resources\app.ico</ApplicationIcon>
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
     <Company>Clear My Craft</Company>
     <Product>ClearMyWindows</Product>
     <Description>Native Windows 10/11 system cleaner, AI cache sweeper, orphaned AppData uninstaller, and Space Lens disk visualizer.</Description>
