@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using ClearMyWindows.App.Accessibility;
 using ClearMyWindows.App.Themes;
 using ClearMyWindows.App.ViewModels;
 using ClearMyWindows.Core.Models;
@@ -21,7 +22,16 @@ public partial class MainShellControl : UserControl
     {
         InitializeComponent();
         Loaded += OnControlLoaded;
+        Unloaded += (_, _) => SystemParameters.StaticPropertyChanged -= OnSystemParametersChanged;
         DataContextChanged += OnDataContextChanged;
+    }
+
+    private void OnSystemParametersChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(SystemParameters.ClientAreaAnimation) or nameof(SystemParameters.HighContrast))
+        {
+            Dispatcher.BeginInvoke(new Action(StartAmbientAnimations));
+        }
     }
 
     private MainViewModel? ViewModel => DataContext as MainViewModel;
@@ -42,6 +52,8 @@ public partial class MainShellControl : UserControl
 
     private void OnControlLoaded(object sender, RoutedEventArgs e)
     {
+        SystemParameters.StaticPropertyChanged -= OnSystemParametersChanged;
+        SystemParameters.StaticPropertyChanged += OnSystemParametersChanged;
         StartAmbientAnimations();
         if (ViewModel is not null)
         {
@@ -73,6 +85,13 @@ public partial class MainShellControl : UserControl
 
     private void OnSectionThemeChanged(SectionVisualDescriptor descriptor)
     {
+        if (AccessibilityPreferences.ReduceMotion)
+        {
+            // Windows "Animation effects" is off: switch colors and the sidebar pill instantly.
+            ApplyImmediateTheme(descriptor, ViewModel?.SidebarSelectedIndex ?? 0);
+            return;
+        }
+
         Duration colorDur = new(TimeSpan.FromMilliseconds(420));
         QuadraticEase ease = new() { EasingMode = EasingMode.EaseOut };
 
@@ -112,6 +131,25 @@ public partial class MainShellControl : UserControl
 
     private void StartAmbientAnimations()
     {
+        // The drifting aurora is decorative: hide it under a contrast theme.
+        AuroraBackdrop.Visibility = AccessibilityPreferences.HighContrast ? Visibility.Collapsed : Visibility.Visible;
+
+        if (AccessibilityPreferences.ReduceMotion)
+        {
+            // Windows "Animation effects" is off: stop the ambient loops. The scan spinner
+            // keeps turning because it is the only sign a long scan is still working.
+            foreach (TranslateTransform drift in new[] { AuroraDrift1, AuroraDrift2, AuroraDrift3 })
+            {
+                drift.BeginAnimation(TranslateTransform.XProperty, null);
+                drift.BeginAnimation(TranslateTransform.YProperty, null);
+            }
+
+            OrbHaloScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            OrbHaloScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            StartScanSpinner();
+            return;
+        }
+
         // Gentle drifting ambient aurora motion
         StartDrift(AuroraDrift1, 36, 24, TimeSpan.FromSeconds(11));
         StartDrift(AuroraDrift2, -32, 28, TimeSpan.FromSeconds(14));
@@ -127,6 +165,11 @@ public partial class MainShellControl : UserControl
         OrbHaloScale.BeginAnimation(ScaleTransform.ScaleXProperty, pulse);
         OrbHaloScale.BeginAnimation(ScaleTransform.ScaleYProperty, pulse);
 
+        StartScanSpinner();
+    }
+
+    private void StartScanSpinner()
+    {
         // Continuous scanning spinner ring
         DoubleAnimation spin = new(0, 360, TimeSpan.FromSeconds(2.6))
         {

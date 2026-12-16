@@ -6,6 +6,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 ## [Unreleased]
 
 ### Added
+- **Accessibility pass**: Narrator now names the caption buttons, sidebar items, scan and stop orbs, overview cards and every result-row checkbox (they used to read as an unnamed glyph or checkbox). With Windows *Animation effects* off, the drifting aurora, breathing orb and section transitions stop (the scan spinner keeps turning so long scans still show progress). Under a Windows contrast theme the glass palette switches to system colors and the decorative aurora is hidden.
 - **Coding Agents in AI Tools**: Aider, Cline, Roo Code (in VS Code, Insiders, VSCodium, Cursor and Windsurf), Continue, goose, OpenCode and Zed. Rebuildable caches and logs are selected by default; task history, workspace checkpoints, chat sessions and undo snapshots are opt-in with an "Opt-in · Agent history" badge in all six languages. `oauth-keys.env` joins the SafetyPolicy protected list.
 
 ## [0.2.1] - 2026-12-13

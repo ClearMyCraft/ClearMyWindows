@@ -46,6 +46,7 @@
                           ToolTip="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Header_LanguageTooltip], Mode=OneWay}" />
                 <Button Grid.Column="2"
                         Content="&#xE711;"
+                        AutomationProperties.Name="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Tooltip_Close], Mode=OneWay}"
                         ToolTip="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Tooltip_Close], Mode=OneWay}"
                         Style="{StaticResource CaptionButtonStyle}"
                         VerticalAlignment="Top"
