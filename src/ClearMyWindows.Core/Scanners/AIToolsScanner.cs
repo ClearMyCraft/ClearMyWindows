@@ -54,6 +54,7 @@ public sealed class AIToolsScanner
         List<ScanItem> assistantCaches = [];
         List<ScanItem> ideCaches = [];
         List<ScanItem> localModels = [];
+        List<ScanItem> codingAgents = [];
         List<ScanItem> worktreeItems = [];
         int scannedLocations = 0;
 
@@ -111,6 +112,9 @@ public sealed class AIToolsScanner
                 case "llm-models":
                     localModels.Add(item);
                     break;
+                case "coding-agents":
+                    codingAgents.Add(item);
+                    break;
             }
         }
 
@@ -151,6 +155,19 @@ public sealed class AIToolsScanner
                 AccentHex = "#EC4899",
                 IconGlyph = "\uE943",
                 Items = ideCaches.OrderByDescending(i => i.SizeBytes).ToList()
+            });
+        }
+
+        if (codingAgents.Count > 0)
+        {
+            groups.Add(new ScanCategoryGroup
+            {
+                Key = "coding-agents",
+                Title = "Coding Agents (Aider · Cline · Roo · Continue · goose · OpenCode)",
+                Description = "Rebuildable caches & logs selected; task history, checkpoints & sessions stay opt-in (API keys & configs preserved).",
+                AccentHex = "#14B8A6",
+                IconGlyph = "\uE756",
+                Items = codingAgents.OrderByDescending(i => i.SizeBytes).ToList()
             });
         }
 
@@ -244,11 +261,48 @@ public sealed class AIToolsScanner
             new("ai-windsurf-cacheddata", "Windsurf CachedData", "ai-ides", Path.Combine(roaming, "Windsurf", "CachedData"), "Windsurf V8 compiled code cache", CleanupSafetyLevel.Safe),
             new("ai-copilot-cache", "GitHub Copilot Cache", "ai-ides", Path.Combine(local, "GitHubCopilot", "cache"), "Copilot completion & index cache", CleanupSafetyLevel.Safe),
 
+            // CLI & IDE Coding Agents — caches/logs safe, history & checkpoints opt-in
+            new("agent-aider-caches", "Aider Model & Help Cache", "coding-agents", Path.Combine(home, ".aider", "caches"), "Model lists & help index (oauth-keys.env untouched)", CleanupSafetyLevel.Safe),
+            new("agent-continue-index", "Continue Codebase Index", "coding-agents", Path.Combine(home, ".continue", "index"), "Local embeddings rebuilt on next index (config.yaml untouched)", CleanupSafetyLevel.Safe),
+            new("agent-continue-logs", "Continue Logs", "coding-agents", Path.Combine(home, ".continue", "logs"), "Continue diagnostic logs", CleanupSafetyLevel.Safe),
+            new("agent-continue-devdata", "Continue Development Data", "coding-agents", Path.Combine(home, ".continue", "dev_data"), "Local JSONL usage events", CleanupSafetyLevel.Safe),
+            new("agent-continue-sessions", "Continue Chat Sessions", "coding-agents", Path.Combine(home, ".continue", "sessions"), "Saved chat sessions", CleanupSafetyLevel.OptIn, "Opt-in · Agent history"),
+            new("agent-goose-logs", "goose CLI & Server Logs", "coding-agents", Path.Combine(roaming, "Block", "goose", "data", "logs"), "Date-stamped CLI, server & LLM request logs", CleanupSafetyLevel.Safe),
+            new("agent-goose-desktop-logs", "goose Desktop Logs", "coding-agents", Path.Combine(roaming, "Block", "goose", "logs"), "goose desktop app log files", CleanupSafetyLevel.Safe),
+            new("agent-goose-sessions", "goose Session History", "coding-agents", Path.Combine(roaming, "Block", "goose", "data", "sessions"), "Saved sessions database (quit goose first)", CleanupSafetyLevel.OptIn, "Opt-in · Agent history"),
+            new("agent-opencode-logs", "OpenCode Logs", "coding-agents", Path.Combine(home, ".local", "share", "opencode", "log"), "Server logs & profiles", CleanupSafetyLevel.Safe),
+            new("agent-opencode-cache", "OpenCode Package Cache", "coding-agents", Path.Combine(home, ".cache", "opencode"), "Provider & plugin packages", CleanupSafetyLevel.Safe),
+            new("agent-opencode-snapshot", "OpenCode Undo Snapshots", "coding-agents", Path.Combine(home, ".local", "share", "opencode", "snapshot"), "Git snapshots used for /undo (opencode.db & auth.json untouched)", CleanupSafetyLevel.OptIn, "Opt-in · Agent history"),
+            new("agent-zed-logs", "Zed Logs", "coding-agents", Path.Combine(local, "Zed", "logs"), "Zed diagnostic logs", CleanupSafetyLevel.Safe),
+            new("agent-cline-cli-tasks", "Cline CLI Task History", "coding-agents", Path.Combine(home, ".cline", "data", "tasks"), "Saved CLI task transcripts", CleanupSafetyLevel.OptIn, "Opt-in · Agent history"),
+            .. BuildVsCodeAgentRules(roaming),
+
             // Local LLM Weights — STRICTLY OPT-IN (Unchecked by default!)
             new("llm-ollama", "Ollama Local Models", "llm-models", Path.Combine(home, ".ollama", "models"), "GGUF model manifests & tensor blobs", CleanupSafetyLevel.OptIn, "Opt-in · Local model weights"),
             new("llm-lmstudio", "LM Studio Model Library", "llm-models", Path.Combine(home, ".lmstudio", "models"), "Downloaded quantized GGUF weights", CleanupSafetyLevel.OptIn, "Opt-in · Local model weights"),
             new("llm-huggingface", "HuggingFace Hub Cache", "llm-models", Path.Combine(home, ".cache", "huggingface", "hub"), "Cached safetensors & tokenizer repos", CleanupSafetyLevel.OptIn, "Opt-in · Local model weights")
         ];
+    }
+
+    /// <summary>
+    /// Cline and Roo Code keep per-task transcripts and shadow-git checkpoints inside each
+    /// VS Code-family host's globalStorage.
+    /// </summary>
+    private static IEnumerable<AIRule> BuildVsCodeAgentRules(string roaming)
+    {
+        string[] hosts = ["Code", "Code - Insiders", "VSCodium", "Cursor", "Windsurf"];
+        (string Id, string Name)[] agents = [("saoudrizwan.claude-dev", "Cline"), ("rooveterinaryinc.roo-cline", "Roo Code")];
+        foreach (string host in hosts)
+        {
+            foreach ((string id, string name) in agents)
+            {
+                string root = Path.Combine(roaming, host, "User", "globalStorage", id);
+                string slug = $"{name.Replace(" ", string.Empty).ToLowerInvariant()}-{host.Replace(" ", string.Empty).ToLowerInvariant()}";
+                yield return new($"agent-{slug}-cache", $"{name} Model Cache ({host})", "coding-agents", Path.Combine(root, "cache"), "Cached provider model lists, refreshed automatically", CleanupSafetyLevel.Safe);
+                yield return new($"agent-{slug}-tasks", $"{name} Task History ({host})", "coding-agents", Path.Combine(root, "tasks"), "Saved task transcripts & per-task checkpoints", CleanupSafetyLevel.OptIn, "Opt-in · Agent history");
+                yield return new($"agent-{slug}-checkpoints", $"{name} Workspace Checkpoints ({host})", "coding-agents", Path.Combine(root, "checkpoints"), "Shadow git repos used to restore past edits", CleanupSafetyLevel.OptIn, "Opt-in · Agent history");
+            }
+        }
     }
 
     private async Task<int> ScanAgentWorktreesAsync(

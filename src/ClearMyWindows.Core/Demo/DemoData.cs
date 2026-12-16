@@ -510,6 +510,43 @@ public static class DemoData
             ]
         };
 
+        ScanCategoryGroup codingAgents = new()
+        {
+            Key = "coding-agents",
+            Title = "Coding Agents (Aider · Cline · Roo · Continue · goose · OpenCode)",
+            Description = "Rebuildable caches & logs selected; task history, checkpoints & sessions stay opt-in (API keys & configs preserved).",
+            AccentHex = "#14B8A6",
+            IconGlyph = "\uE756",
+            Items =
+            [
+                new ScanItem
+                {
+                    Id = "demo-agent-continue-index",
+                    Title = "Continue Codebase Index",
+                    Path = @"C:\Users\Alex\.continue\index",
+                    SizeBytes = FromMiB(612),
+                    CategoryKey = "coding-agents",
+                    Subtitle = "Local embeddings rebuilt on next index (config.yaml untouched) · 1,204 files",
+                    SafetyLevel = CleanupSafetyLevel.Safe,
+                    IsSelectedByDefault = true,
+                    LastModified = now.AddDays(-2)
+                },
+                new ScanItem
+                {
+                    Id = "demo-agent-cline-checkpoints",
+                    Title = "Cline Workspace Checkpoints (Code)",
+                    Path = @"C:\Users\Alex\AppData\Roaming\Code\User\globalStorage\saoudrizwan.claude-dev\checkpoints",
+                    SizeBytes = FromGiB(1.4),
+                    CategoryKey = "coding-agents",
+                    Subtitle = "Shadow git repos used to restore past edits · 18,330 files",
+                    SafetyLevel = CleanupSafetyLevel.OptIn,
+                    IsSelectedByDefault = false,
+                    WarningBadge = "Opt-in · Agent history",
+                    LastModified = now.AddDays(-3)
+                }
+            ]
+        };
+
         ScanCategoryGroup projectPurge = new()
         {
             Key = "project-purge",
@@ -567,7 +604,7 @@ public static class DemoData
         return new ScanReport
         {
             Section = ToolSection.AITools,
-            Groups = [assistants, ides, projectPurge, worktrees, models],
+            Groups = [assistants, ides, codingAgents, projectPurge, worktrees, models],
             Duration = TimeSpan.FromSeconds(1.1),
             ScannedLocations = 36,
             IsDemo = true

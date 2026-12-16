@@ -5,6 +5,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+### Added
+- **Coding Agents in AI Tools**: Aider, Cline, Roo Code (in VS Code, Insiders, VSCodium, Cursor and Windsurf), Continue, goose, OpenCode and Zed. Rebuildable caches and logs are selected by default; task history, workspace checkpoints, chat sessions and undo snapshots are opt-in with an "Opt-in · Agent history" badge in all six languages. `oauth-keys.env` joins the SafetyPolicy protected list.
+
 ## [0.2.1] - 2026-12-13
 
 ### Changed
