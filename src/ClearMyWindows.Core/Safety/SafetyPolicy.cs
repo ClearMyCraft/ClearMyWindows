@@ -9,6 +9,7 @@ public static class SafetyPolicy
     private static readonly HashSet<string> ProtectedExactFileNames = new(StringComparer.OrdinalIgnoreCase)
     {
         "auth.json",
+        "oauth-keys.env",
         ".credentials.json",
         "credentials.json",
         ".env",

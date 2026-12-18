@@ -47,6 +47,8 @@ public partial class App : Application
             return;
         }
 
+        Accessibility.AccessibilityPreferences.ApplyContrastTheme(Resources);
+
         MainViewModel viewModel = new(isDemoMode: cli.IsDemo);
         if (!string.IsNullOrWhiteSpace(headlessCli.SpaceLensTargetDir))
         {

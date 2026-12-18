@@ -83,6 +83,7 @@ public sealed partial class AppLocalizer : INotifyPropertyChanged
         ["worktrees"] = "worktrees",
         ["project-purge"] = "project_purge",
         ["llm-models"] = "llm_models",
+        ["coding-agents"] = "coding_agents",
         ["duplicates"] = "duplicates",
         ["similar-photos"] = "similar_photos",
         ["blurry-photos"] = "blurry_photos",
@@ -103,6 +104,7 @@ public sealed partial class AppLocalizer : INotifyPropertyChanged
         ["Parallel Agent Git Worktrees (Opt-In)"] = "worktrees",
         ["Developer Project Purge"] = "project-purge",
         ["Local LLM Weights (Opt-In)"] = "llm-models",
+        ["Coding Agents (Aider · Cline · Roo · Continue · goose · OpenCode)"] = "coding-agents",
         ["Exact Duplicates (SHA-256)"] = "duplicates",
         ["Similar & Burst Photos (dHash)"] = "similar-photos",
         ["Blurry & Out-of-Focus Photos (Opt-In)"] = "blurry-photos",
@@ -325,6 +327,8 @@ public sealed partial class AppLocalizer : INotifyPropertyChanged
                 return this["ItemBadge_UncommittedGit"];
             case "Opt-in · Local model weights":
                 return this["ItemBadge_OptInModels"];
+            case "Opt-in · Agent history":
+                return this["ItemBadge_OptInAgentHistory"];
             case "Original · Keep":
                 return this["ItemBadge_OriginalKeep"];
             case "Review before deleting":

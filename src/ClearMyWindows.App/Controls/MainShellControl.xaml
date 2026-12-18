@@ -10,7 +10,7 @@
     <Grid Background="{StaticResource ObsidianCanvasBrush}" ClipToBounds="True">
 
         <!-- Layer 0: Drifting Ambient Aurora Backdrop (No starfield dots, smooth section transitions) -->
-        <Canvas IsHitTestVisible="False" ClipToBounds="True">
+        <Canvas x:Name="AuroraBackdrop" IsHitTestVisible="False" ClipToBounds="True">
             <Ellipse Width="780" Height="640" Canvas.Left="-140" Canvas.Top="-150" Opacity="0.50">
                 <Ellipse.RenderTransform>
                     <TranslateTransform x:Name="AuroraDrift1" X="0" Y="0" />
@@ -129,16 +129,16 @@
                               Margin="0,0,8,0"
                               VerticalAlignment="Center"
                               ToolTip="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Header_LanguageTooltip], Mode=OneWay}" />
-                    <Button Content="&#xE921;"
+                    <Button AutomationProperties.Name="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Tooltip_Minimize], Mode=OneWay}" Content="&#xE921;"
                             ToolTip="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Tooltip_Minimize], Mode=OneWay}"
                             Style="{StaticResource CaptionButtonStyle}"
                             Click="OnMinimizeWindowClick" />
-                    <Button Content="&#xE922;"
+                    <Button AutomationProperties.Name="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Tooltip_Maximize], Mode=OneWay}" Content="&#xE922;"
                             ToolTip="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Tooltip_Maximize], Mode=OneWay}"
                             Style="{StaticResource CaptionButtonStyle}"
                             Margin="2,0"
                             Click="OnMaximizeWindowClick" />
-                    <Button Content="&#xE8BB;"
+                    <Button AutomationProperties.Name="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Tooltip_Close], Mode=OneWay}" Content="&#xE8BB;"
                             ToolTip="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Tooltip_Close], Mode=OneWay}"
                             Style="{StaticResource CloseCaptionButtonStyle}"
                             Click="OnCloseWindowClick" />
@@ -192,7 +192,7 @@
                             <ItemsControl ItemsSource="{Binding SidebarItems}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Button Height="40"
+                                        <Button AutomationProperties.Name="{Binding NavTitle}" Height="40"
                                                 Margin="0,0,0,4"
                                                 Cursor="Hand"
                                                 Tag="{Binding Section}"
@@ -235,7 +235,7 @@
                         <StackPanel Grid.Row="1">
                             <Border Height="1" Background="#1FFFFFFF" Margin="6,8,6,10" />
 
-                            <Button Height="38"
+                            <Button AutomationProperties.Name="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Nav_SystemHistory], Mode=OneWay}" Height="38"
                                     Margin="0,0,0,4"
                                     Cursor="Hand"
                                     Click="OnAssistantNavClick">
@@ -269,7 +269,7 @@
                                 </Button.Template>
                             </Button>
 
-                            <Button Height="38"
+                            <Button AutomationProperties.Name="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Nav_Exclusions], Mode=OneWay}" AutomationProperties.AcceleratorKey="Ctrl+," Height="38"
                                     Cursor="Hand"
                                     Click="OnOpenExclusionsClick">
                                 <Button.Template>
@@ -431,7 +431,7 @@
                                 </Ellipse.RenderTransform>
                             </Ellipse>
 
-                            <Button Width="88"
+                            <Button AutomationProperties.Name="{Binding CurrentDescriptor.ActionVerb}" Width="88"
                                     Height="88"
                                     Cursor="Hand"
                                     Command="{Binding StartScanCommand}">
@@ -521,7 +521,7 @@
                             </Border>
                         </StackPanel>
 
-                        <Button Grid.Row="1"
+                        <Button AutomationProperties.Name="{Binding Source={x:Static loc:AppLocalizer.Instance}, Path=[Btn_Stop], Mode=OneWay}" Grid.Row="1"
                                 Width="82"
                                 Height="82"
                                 HorizontalAlignment="Center"
@@ -677,7 +677,7 @@
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Button Margin="4,0"
+                                    <Button AutomationProperties.Name="{Binding Title}" AutomationProperties.HelpText="{Binding FormattedBytes}" Margin="4,0"
                                             Cursor="Hand"
                                             Tag="{Binding Key}"
                                             Click="OnBentoCardClick">
@@ -783,7 +783,8 @@
                                                         <ColumnDefinition Width="96" />
                                                     </Grid.ColumnDefinitions>
 
-                                                    <CheckBox Grid.Column="0"
+                                                    <CheckBox AutomationProperties.Name="{Binding Title}"
+                                                              Grid.Column="0"
                                                               IsChecked="{Binding IsSelected, Mode=TwoWay}"
                                                               IsEnabled="{Binding CanToggle}"
                                                               Style="{StaticResource AuroraCheckBoxStyle}"
@@ -884,7 +885,8 @@
                                                                 <ColumnDefinition Width="*" />
                                                                 <ColumnDefinition Width="Auto" />
                                                             </Grid.ColumnDefinitions>
-                                                            <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                            <CheckBox AutomationProperties.Name="{Binding Title}"
+                                                                      IsChecked="{Binding IsSelected, Mode=TwoWay}"
                                                                       Style="{StaticResource AuroraCheckBoxStyle}"
                                                                       VerticalAlignment="Center" />
                                                             <StackPanel Grid.Column="1" Margin="4,0,8,0">
@@ -1113,7 +1115,8 @@
                                                                     <ColumnDefinition Width="Auto" />
                                                                     <ColumnDefinition Width="Auto" />
                                                                 </Grid.ColumnDefinitions>
-                                                                <CheckBox Grid.Column="0"
+                                                                <CheckBox AutomationProperties.Name="{Binding Name}"
+                                                                          Grid.Column="0"
                                                                           IsChecked="{Binding IsSelected, Mode=TwoWay}"
                                                                           Style="{StaticResource AuroraCheckBoxStyle}"
                                                                           VerticalAlignment="Center" />
@@ -1769,7 +1772,8 @@
                                                                 <ColumnDefinition Width="Auto" />
                                                                 <ColumnDefinition Width="68" />
                                                             </Grid.ColumnDefinitions>
-                                                            <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                            <CheckBox AutomationProperties.Name="{Binding Title}"
+                                                                      IsChecked="{Binding IsSelected, Mode=TwoWay}"
                                                                       IsEnabled="{Binding CanToggle}"
                                                                       Style="{StaticResource AuroraCheckBoxStyle}"
                                                                       VerticalAlignment="Center" />
@@ -1877,7 +1881,8 @@
                                                                     <ColumnDefinition Width="*" />
                                                                     <ColumnDefinition Width="Auto" />
                                                                 </Grid.ColumnDefinitions>
-                                                                <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                                <CheckBox AutomationProperties.Name="{Binding Origin}"
+                                                                          IsChecked="{Binding IsSelected, Mode=TwoWay}"
                                                                           Style="{StaticResource AuroraCheckBoxStyle}"
                                                                           VerticalAlignment="Center" />
                                                                 <StackPanel Grid.Column="1" Margin="4,0,8,0">
@@ -1957,7 +1962,8 @@
                                                                     <ColumnDefinition Width="28" />
                                                                     <ColumnDefinition Width="*" />
                                                                 </Grid.ColumnDefinitions>
-                                                                <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                                <CheckBox AutomationProperties.Name="{Binding MenuLabel}"
+                                                                          IsChecked="{Binding IsSelected, Mode=TwoWay}"
                                                                           Style="{StaticResource AuroraCheckBoxStyle}"
                                                                           VerticalAlignment="Center" />
                                                                 <StackPanel Grid.Column="1" Margin="4,0,0,0">
@@ -2044,7 +2050,8 @@
                                                                     <ColumnDefinition Width="*" />
                                                                     <ColumnDefinition Width="Auto" />
                                                                 </Grid.ColumnDefinitions>
-                                                                <CheckBox IsChecked="{Binding IsApplied, Mode=TwoWay}"
+                                                                <CheckBox AutomationProperties.Name="{Binding Title}"
+                                                                          IsChecked="{Binding IsApplied, Mode=TwoWay}"
                                                                           Style="{StaticResource AuroraCheckBoxStyle}"
                                                                           VerticalAlignment="Center" />
                                                                 <StackPanel Grid.Column="1" Margin="4,0,8,0">

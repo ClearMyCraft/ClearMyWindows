@@ -1,5 +1,6 @@
 using ClearMyWindows.Core.Demo;
 using ClearMyWindows.Core.Models;
+using ClearMyWindows.Core.Safety;
 using ClearMyWindows.Core.Scanners;
 using ClearMyWindows.Core.Utilities;
 
@@ -291,5 +292,49 @@ public sealed class ScannersTests
         Assert.NotEmpty(clutter.Groups);
         Assert.NotEmpty(perf.StartupEntries);
         Assert.NotEmpty(perf.TopProcesses);
+    }
+
+    [Fact]
+    public async Task AIToolsScanner_CodingAgents_SelectCachesByDefault_AndKeepHistoryOptIn()
+    {
+        using TempTestSandbox sandbox = new();
+        EnvironmentPaths paths = EnvironmentPaths.CreateForRoot(sandbox.RootPath);
+
+        string Make(string root, int size, params string[] parts)
+        {
+            string full = Path.Combine([root, .. parts]);
+            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+            File.WriteAllBytes(full, new byte[size]);
+            return full;
+        }
+
+        Make(paths.UserProfile, 2048, ".aider", "caches", "model_prices_and_context_window.json");
+        string oauthKeys = Make(paths.UserProfile, 256, ".aider", "oauth-keys.env");
+        Make(paths.UserProfile, 4096, ".continue", "index", "lancedb", "chunks.lance");
+        Make(paths.UserProfile, 1024, ".continue", "sessions", "s1.json");
+        Make(paths.RoamingAppData, 3072, "Block", "goose", "data", "logs", "cli", "run.log");
+        Make(paths.RoamingAppData, 4096, "Code", "User", "globalStorage", "saoudrizwan.claude-dev", "tasks", "171", "ui_messages.json");
+        Make(paths.RoamingAppData, 2048, "Cursor", "User", "globalStorage", "rooveterinaryinc.roo-cline", "checkpoints", "9f", "HEAD");
+
+        AIToolsScanner scanner = new(paths, gitDirtyChecker: (_, _) => Task.FromResult(false));
+        ScanReport report = await scanner.ScanAsync();
+
+        ScanCategoryGroup agents = Assert.Single(report.Groups, g => g.Key == "coding-agents");
+        ScanItem Find(string title) => Assert.Single(agents.Items, i => i.Title == title);
+
+        Assert.True(Find("Aider Model & Help Cache").IsSelectedByDefault);
+        Assert.True(Find("Continue Codebase Index").IsSelectedByDefault);
+        Assert.True(Find("goose CLI & Server Logs").IsSelectedByDefault);
+
+        foreach (string optIn in new[] { "Continue Chat Sessions", "Cline Task History (Code)", "Roo Code Workspace Checkpoints (Cursor)" })
+        {
+            ScanItem item = Find(optIn);
+            Assert.False(item.IsSelectedByDefault);
+            Assert.Equal(CleanupSafetyLevel.OptIn, item.SafetyLevel);
+            Assert.Equal("Opt-in · Agent history", item.WarningBadge);
+        }
+
+        Assert.DoesNotContain(report.Groups.SelectMany(g => g.Items), i => i.Path == oauthKeys);
+        Assert.True(SafetyPolicy.IsProtectedPath(oauthKeys, out _));
     }
 }
