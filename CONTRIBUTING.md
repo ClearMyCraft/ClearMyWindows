@@ -1,37 +1,60 @@
 # Contributing to ClearMyWindows
 
-Thank you for helping keep **ClearMyWindows** fast, honest, and safe for every Windows user!
+Thanks for helping keep **ClearMyWindows** fast, honest, and safe for Windows users! Bug reports, cleanup rule proposals, translations, docs, and C# pull requests are welcome.
 
-## Design & Safety Principles
+## Local Setup
 
-1. **100% Local, Zero Telemetry** — Never add analytics, crash uploaders, remote feature flags, or background services/drivers.
-2. **Recycle-Bin-First** — All user-triggered cleanups go through `RecycleBinCleaner` (`SHFileOperationW` with `FOF_ALLOWUNDO`) by default so cleaned items can be restored from the Windows Recycle Bin.
-3. **Hard `SafetyPolicy` Invariants** — Never relax protections in `src/ClearMyWindows.Core/Safety/SafetyPolicy.cs` (`C:\Windows\System32`, `C:\Program Files`, registry hives, SSH keys, `.env`, `auth.json`, `.credentials.json`, `CLAUDE.md`, `AGENTS.md`).
-4. **Opt-In for Irreplaceable or Expensive Data** — Local LLM model weights (`Ollama`, `LM Studio`, `HuggingFace`), parallel agent git worktrees, large user files, and stale downloads must always default to `IsSelectedByDefault = false`, and WSL2 `ext4.vhdx` virtual disks must remain `CleanupSafetyLevel.ReadOnlyInsight`.
-5. **Cross-Platform Testable Core** — `ClearMyWindows.Core` targets `net8.0` and guards Windows Registry / Win32 P/Invoke calls with `RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && OperatingSystem.IsWindows()`, allowing unit tests in `ClearMyWindows.Tests` to run anywhere.
+Requirements: **.NET 8.0 SDK** (tests run on any OS; building/running the WPF UI requires Windows 10/11).
 
-## Local Development
+```powershell
+git clone https://github.com/ClearMyCraft/ClearMyWindows.git
+cd ClearMyWindows
 
-1. Install the **.NET 8.0 SDK**.
-2. Run the unit test suite:
-   ```powershell
-   dotnet test ClearMyWindows.sln --configuration Release
-   ```
-3. Launch the app in non-destructive synthetic demo mode when iterating on UI:
-   ```powershell
-   dotnet run --project src/ClearMyWindows.App -- --demo
-   ```
-4. Export a deterministic `1600x1040` UI snapshot:
-   ```powershell
-   dotnet run --project src/ClearMyWindows.App -- --demo --demo-section=smartCare --demo-snapshot=smoke.png
-   ```
+# Run the unit test suite
+dotnet test ClearMyWindows.sln --configuration Release
+
+# Launch the UI in non-destructive demo mode
+dotnet run --project src/ClearMyWindows.App -- --demo
+```
+
+To capture a synthetic `1600x1040` screenshot for docs or PRs (never screenshot real personal folders):
+
+```powershell
+dotnet run --project src/ClearMyWindows.App -- --demo --demo-section=smartCare --demo-snapshot=smoke.png
+```
+
+## Project Layout
+
+| Path | Purpose |
+| --- | --- |
+| `src/ClearMyWindows.Core` | Cross-platform testable scanners, safety policy, debloat, history, localization, and CLI |
+| `src/ClearMyWindows.App` | Native WPF UI and ViewModels |
+| `tests/ClearMyWindows.Tests` | xUnit tests for scanners, safety rules, privacy tools, and CLI |
+| `scripts/package.ps1` | Builds portable single-file `win-x64` / `win-arm64` zips and checksums |
 
 ## Adding a Cleanup Rule
 
-- **System, GPU Shader, or Developer Cache**: Add a non-overlapping `JunkRule` in `src/ClearMyWindows.Core/Scanners/JunkScanner.cs` and add an xUnit test in `tests/ClearMyWindows.Tests/ScannersTests.cs`.
-- **AI Desktop / CLI / IDE Cache**: Add an `AIRule` in `src/ClearMyWindows.Core/Scanners/AIToolsScanner.cs`. Verify login files, API tokens, and instruction files (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`) are never targeted.
-- **Vendor Allowlist for `AppData`**: Update `SystemVendorAllowlist` in `src/ClearMyWindows.Core/Scanners/AppUninstallerScanner.cs` if a core Windows or hardware driver vendor creates a shared `AppData` folder.
+- **System, gaming, or developer cache:** Add a rule in `src/ClearMyWindows.Core/Scanners/JunkScanner.cs` and an xUnit test in `tests/ClearMyWindows.Tests/ScannersTests.cs`.
+- **AI tool cache:** Add a rule in `src/ClearMyWindows.Core/Scanners/AIToolsScanner.cs` (never target logins, API keys, `.env`, or `CLAUDE.md` / `AGENTS.md` / `GEMINI.md`).
+- **Shared vendor `AppData` allowlist:** Update `SystemVendorAllowlist` in `src/ClearMyWindows.Core/Scanners/AppUninstallerScanner.cs` if a core Windows or driver vendor shares an `AppData` directory.
+
+## Safety Rules
+
+Every PR must follow these rules:
+
+1. **Offline by default.** Never add analytics, crash reporters, remote flags, or background services/drivers. Optional network tools (like the `winget` updater) must remain opt-in and off by default.
+2. **Recycle Bin first.** Route user-confirmed deletions through `RecycleBinCleaner` by default so items can be restored.
+3. **Never weaken `SafetyPolicy`.** Keep `C:\Windows\System32`, `C:\Program Files`, registry hives, SSH keys, `.env`, credentials, Windows Defender, SmartScreen, and Core Isolation protected.
+4. **Keep risky or large items opt-in.** Local LLM weights, git worktrees, blurry photos, large files, and stale downloads must default to unselected.
+5. **Keep Core cross-platform testable.** Guard Windows-only APIs in `ClearMyWindows.Core` so `dotnet test` keeps passing everywhere.
+
+## Pull Requests
+
+1. Fork the repo and branch from `main`.
+2. Make sure `dotnet test ClearMyWindows.sln --configuration Release` passes.
+3. Add a line under **Unreleased** in `CHANGELOG.md` for user-facing changes.
+4. Follow our [Code of Conduct](https://github.com/ClearMyCraft/.github/blob/main/CODE_OF_CONDUCT.md).
 
 ## License
 
-By contributing to ClearMyWindows, you agree that your contributions will be licensed under [**GPL-3.0-or-later**](LICENSE).
+ClearMyWindows is licensed under [**GPL-3.0-or-later**](LICENSE). By submitting a contribution, you agree to license it under the same terms.

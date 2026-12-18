@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Website & Guides (clearmycraft.com)
+    url: https://clearmycraft.com/clearmywindows
+    about: Download links, install instructions, and overview of all Clear My Craft apps.
+  - name: Community Discussions
+    url: https://github.com/ClearMyCraft/ClearMyMac/discussions
+    about: Ask questions, share ideas, and talk with other Clear My Craft users and contributors.
+  - name: Report a Security Vulnerability
+    url: https://github.com/ClearMyCraft/ClearMyWindows/security/advisories/new
+    about: Report security or file-safety issues privately, never in public issues.

@@ -1,0 +1,60 @@
+name: Bug report
+description: Report something in ClearMyWindows that isn't working as expected.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for reporting a bug! Please search existing issues first to see if it's already tracked.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Smart Care
+        2. Run a scan
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: section
+    attributes:
+      label: Section
+      options:
+        - Smart Care
+        - AI Tools
+        - Shield & Privacy
+        - Applications
+        - Space Lens
+        - My Clutter
+        - Performance
+        - Assistant
+        - CLI
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: ClearMyWindows version & architecture
+      placeholder: "e.g. 0.2.1 (win-x64) or Nightly (win-arm64)"
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: "e.g. Windows 11 24H2 (Home/Pro)"
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Error details or screenshots help a lot. Please redact any personal file paths.

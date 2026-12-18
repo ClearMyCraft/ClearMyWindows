@@ -4,7 +4,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/brand/banners/clearmywindows-hero-dark.png">
     <source media="(prefers-color-scheme: light)" srcset="docs/brand/banners/clearmywindows-hero-light.png">
-    <img alt="ClearMyWindows — Free, open-source Windows 10/11 cleaner, AI & dev cache sweeper, reversible debloat, orphaned AppData uninstaller & Space Lens disk map" src="docs/brand/banners/clearmywindows-hero-dark.png" width="100%">
+    <img alt="ClearMyWindows — Free, open-source Windows 10/11 cleaner, reversible debloat & disk space visualizer" src="docs/brand/banners/clearmywindows-hero-dark.png" width="100%">
   </picture>
 </a>
 
@@ -24,57 +24,64 @@
 
 </div>
 
-**ClearMyWindows** is a free, open-source native Windows 10/11 cleaner, developer & AI cache sweeper, reversible privacy/debloat toolkit, orphaned `AppData` uninstaller, and disk space visualizer built in **.NET 8** and hardware-accelerated **DirectX WPF** (self-contained single-file binaries for `x64` & `ARM64`).
+**ClearMyWindows** is a free, open-source Windows 10/11 cleaner, reversible privacy toolkit, app leftover finder, and disk space map built natively with .NET 8 and WPF (portable single-file builds for x64 and ARM64).
 
-Every scan runs **100% locally** with zero telemetry, kernel drivers, or background services (with an explicit **`OFFLINE BY DEFAULT · OPT-IN NETWORK`** boundary around the optional `winget` app update checker), explains **why each item is safe** with exact file and registry paths, supports **6 live-switchable UI languages** (`en`, `es`, `de`, `fr`, `ja`, `zh-Hans`), and moves cleaned items safely to the **Windows Recycle Bin** first (`SHFileOperationW` + `FOF_ALLOWUNDO`).
+- **Offline by default** — Zero telemetry, kernel drivers, or background services (the optional `winget` app update checker is off unless you turn it on).
+- **Nothing hidden** — Every item shows its exact file or registry path and a plain-English reason why it is safe before you confirm.
+- **Recycle Bin first** — Cleaned files move to the Windows Recycle Bin first, and every Windows 11 debloat toggle has a 1-click undo snapshot.
+- **6 languages** — Switch live between English, Spanish, German, French, Japanese, and Simplified Chinese.
 
 <p align="center">
   <img src="docs/screenshots/smart-care.png" width="900" alt="ClearMyWindows Smart Care overview">
 </p>
 
-## What's Inside
+## What It Does
 
-- **Smart Care & Gaming Sweeper** — Sweeps Windows temp folders, CrashDumps, WER, Update downloads, DirectX / NVIDIA / AMD / Intel GPU shader caches, developer package caches (`NuGet`, `npm`, `pnpm`, `Bun`, `Yarn`, `Cargo`, `Gradle`, `uv`, `pip`, `Go`, Visual Studio MEF), and duplicate Steam / Epic / GOG `_CommonRedist` installers & engine crash dumps.
-- **AI Tools & Developer Project Purge** — Reclaims space from **Claude & Claude Code**, **ChatGPT & Codex**, **Gemini & Antigravity**, **xAI Grok**, **Cursor / Windsurf / Copilot**, 30+ day dormant `node_modules` / Cargo `target` / Python `.venv` / `.NET` `bin`/`obj` folders (verified by sibling manifests and locked when git repos have uncommitted changes), plus opt-in **Ollama / LM Studio / HuggingFace** weights and parallel agent git worktrees — while protecting `auth.json`, `.env`, SSH keys, and `CLAUDE.md` / `AGENTS.md`.
-- **Shield, Reversible Debloat & Privacy** — Blocks browser push-notification scams across Chrome, Edge, Brave, Opera, Vivaldi, Arc & Firefox with profile backups; audits `RunOnce`, non-Microsoft Scheduled Tasks, WinINet `ProxyServer` / `AutoConfigURL` (PAC) hijacks, and `Image File Execution Options` (`IFEO`) `Debugger` overrides; toggles transparent JSON-snapshot-backed `HKCU` switches for **Windows Copilot**, **Windows Recall**, **OneDrive Auto-Launch**, **Edge Sidebar/Shopping**, **Bing Start Search**, and OS ads with **post-Windows-Update drift detection** (never disabling Windows Defender, SmartScreen, or Core Isolation); cleans orphaned Explorer context-menu ghosts; strips JPEG/PNG/WebP EXIF/GPS & `.docx`/`.xlsx`/`.pptx` author metadata offline; and scrubs `utm_*` / `fbclid` / `gclid` tracking URLs from your clipboard.
-- **Applications, Orphaned Leftovers & Opt-In `winget` Updater** — Audits 64-bit & `WOW6432Node` Win32 apps, launches official vendor uninstallers, detects orphaned `%APPDATA%` & `%LOCALAPPDATA%` remnants (including newly uninstalled software diffs via `UninstallLeftoverSnapshotTracker`), lists removable preinstalled consumer Store Appx bloatware (hard-protecting Store, Terminal, Calculator, `winget`, and Windows Security), and includes an **`OFFLINE BY DEFAULT · OPT-IN NETWORK`** `winget` App Updater (`Check Without Installing` preview, `Upgrade Selected`, and `Copy winget Command`).
-- **Space Lens & Explorer Integration** — Fast async proportional drive map that skips NTFS junctions/symlinks, plus an opt-in `HKCU` Explorer folder right-click menu (`Scan Folder with ClearMyWindows`).
-- **My Clutter, Perceptual `dHash` & 2D Laplacian Blurry Photos + Media Squeezer** — Finds 100 MB+ files, 90+ day stale downloads, 3-stage SHA-256 exact duplicates, 64-bit perceptual `dHash` burst/similar photos (keeping the sharpest shot unselected as `"Best Shot"`), and out-of-focus / motion-blurred photos via 2D Laplacian focus variance (always unchecked by default for review), plus a Recycle-Bin-first JPEG/PNG Media Squeezer.
-- **6-Language Live UI, System Storage Explainer, History, Trends & CLI** — Live restart-free localization in **English (`en`)**, **Spanish (`es`)**, **German (`de`)**, **French (`fr`)**, **Japanese (`ja`)**, and **Simplified Chinese (`zh-Hans`)**; plain-English `"System & Reserved"` breakdown (`hiberfil.sys`, `pagefile.sys`, `Windows.old`, `WinSxS`) with known Windows 11 storage-bug detection (`CapabilityAccessManager.db-wal` growth fix advisory); Guided `VirtDisk.dll` WSL2/Docker `.vhdx` compactor (works on Windows 11 Home & Pro); `pnputil` superseded `DriverStore` cleaner; Cleanup History with `.txt` audit log export; `"What Grew Since Last Scan"` storage trends; scheduled read-only preview alerts; and a `--cli` headless mode.
+- **Smart Care & Gaming Caches** — Cleans Windows temp folders, crash dumps, Update downloads, GPU shader caches (DirectX, NVIDIA, AMD, Intel), developer package caches (`NuGet`, `npm`, `pnpm`, `Cargo`, `Gradle`, `pip`, `Go`), and duplicate Steam/Epic/GOG redistributables.
+- **AI Tools & Developer Project Purge** — Reclaims caches and optional local models from Claude, ChatGPT/Codex, Gemini, Cursor, Windsurf, Ollama, and LM Studio, plus stale `node_modules` / `target` / `.venv` / `bin`/`obj` build folders (only pre-selecting projects untouched for 30+ days and locking repos with uncommitted git changes).
+- **Shield, Reversible Debloat & Privacy** — Silences scam browser push notifications (with profile backups); audits startup entries, proxies, and scheduled tasks offline; provides reversible switches for Windows Copilot, Recall, OneDrive auto-launch, Edge clutter, and OS ads (never touching Windows Defender, SmartScreen, or Core Isolation); cleans orphaned Explorer context menus; strips hidden EXIF/GPS and Office author metadata; and cleans tracking parameters from copied links.
+- **Applications & Opt-In `winget` Updater** — Lists installed Win32 and removable preinstalled Store apps, finds orphaned `AppData` leftovers after uninstalls, and includes an opt-in `winget` updater to preview or upgrade apps on demand.
+- **Space Lens & Explorer Integration** — Visual drive map that safely skips NTFS junctions/symlinks, plus an optional right-click *"Scan Folder with ClearMyWindows"* menu entry.
+- **My Clutter & Media Squeezer** — Finds large/old files, exact duplicates, similar burst photos (keeping the sharpest shot unselected), and blurry photos for review, plus a Recycle-Bin-first image squeezer.
+- **System Storage, Virtual Disks & History** — Explains Windows' "System & Reserved" storage (including known Windows 11 storage bugs), compacts WSL2/Docker `.vhdx` disks on Home & Pro, removes superseded old drivers, and tracks Cleanup History, storage trends, and optional read-only scheduled previews.
 
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/screenshots/ai-tools.png" alt="AI Tools and Developer Project Purge view" width="100%">
-      <sub><b>AI Tools &amp; Dev Purge</b> — Safe AI caches &amp; 30+ day dormant builds vs. dirty git repos &amp; local LLM weights.</sub>
+      <img src="docs/screenshots/ai-tools.png" alt="ClearMyWindows AI Tools view" width="100%">
+      <sub><b>AI Tools &amp; Dev Purge</b> — Safe caches and stale builds vs. dirty git repos and local models.</sub>
     </td>
     <td width="50%">
-      <img src="docs/screenshots/shield-privacy.png" alt="Shield, Debloat and Privacy view" width="100%">
-      <sub><b>Shield &amp; Privacy</b> — Browser Push Nuker, reversible Copilot/Recall HKCU switches with drift detection &amp; EXIF/URL scrubbers.</sub>
+      <img src="docs/screenshots/shield-privacy.png" alt="ClearMyWindows Shield and Privacy view" width="100%">
+      <sub><b>Shield &amp; Privacy</b> — Push-notification shield, reversible Windows 11 switches, and metadata scrubbers.</sub>
     </td>
   </tr>
   <tr>
     <td width="50%">
-      <img src="docs/screenshots/applications.png" alt="Applications and orphaned AppData leftovers view" width="100%">
-      <sub><b>Applications</b> — Installed Win32 inventory alongside orphaned Roaming &amp; Local AppData remnants.</sub>
+      <img src="docs/screenshots/applications.png" alt="ClearMyWindows Applications view" width="100%">
+      <sub><b>Applications</b> — Installed apps alongside orphaned AppData leftovers.</sub>
     </td>
     <td width="50%">
-      <img src="docs/screenshots/space-lens.png" alt="Space Lens disk usage view" width="100%">
-      <sub><b>Space Lens</b> — Drill into directories occupying your drive with NTFS reparse-point safety.</sub>
+      <img src="docs/screenshots/space-lens.png" alt="ClearMyWindows Space Lens view" width="100%">
+      <sub><b>Space Lens</b> — Drill down to see which folders are filling your drive.</sub>
     </td>
   </tr>
 </table>
 
-## Install & Headless CLI
+## Install
 
 1. Download `ClearMyWindows-<version>-win-x64.zip` (or `win-arm64.zip`, or rolling [**Nightly**](https://github.com/ClearMyCraft/ClearMyWindows/releases/tag/nightly)) from [**GitHub Releases**](https://github.com/ClearMyCraft/ClearMyWindows/releases).
-2. Extract anywhere and launch **`ClearMyWindows.exe`** (self-contained — no `.NET` install required). If Microsoft Defender SmartScreen pauses first launch of the unsigned community binary, click **More info → Run anyway**.
-3. For terminal or scripted preview audits (`--dry-run` is strictly the default and never modifies files):
+2. Extract anywhere and launch **`ClearMyWindows.exe`** (self-contained — no `.NET` install required).
+3. **First launch:** Community builds are unsigned. If Microsoft Defender SmartScreen pauses the first launch, click **More info → Run anyway**.
+
+## Command Line (CLI)
+
+Run scriptable scans from PowerShell or Terminal. Dry-run is the default; nothing is moved unless you explicitly pass `--clean` (and removals still go to the Recycle Bin):
 
 ```powershell
 .\ClearMyWindows.exe --cli --dry-run
 .\ClearMyWindows.exe --cli --json --low-storage-gb 20
-.\ClearMyWindows.exe --cli --clean   # Moves only safe default-selected caches to Recycle Bin
+.\ClearMyWindows.exe --cli --clean
 ```
 
 ## Build from Source
@@ -89,6 +96,10 @@ pwsh scripts/package.ps1 -Version 0.2.1-local
 .\publish\win-x64\ClearMyWindows.exe --demo
 ```
 
-See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for package boundaries, `SafetyPolicy` invariants, and CLI / snapshot flags, and [`CONTRIBUTING.md`](CONTRIBUTING.md) to contribute rules or fixes.
+## Documentation & Community
 
-Part of [**Clear My Craft**](https://clearmycraft.com) · Licensed under [**GPL-3.0-or-later**](LICENSE).
+- [Architecture & safety guarantees](docs/ARCHITECTURE.md)
+- [Contributing](CONTRIBUTING.md) · [Issues](https://github.com/ClearMyCraft/ClearMyWindows/issues)
+- **Clear My Craft family:** [Mac](https://github.com/ClearMyCraft/ClearMyMac) · [Windows](https://github.com/ClearMyCraft/ClearMyWindows) · [iPhone](https://github.com/ClearMyCraft/ClearMyiPhone) · [Android](https://github.com/ClearMyCraft/ClearMyAndroid) · [clearmycraft.com](https://clearmycraft.com)
+
+Licensed under [**GPL-3.0-or-later**](LICENSE).

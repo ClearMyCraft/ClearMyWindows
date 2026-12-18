@@ -1,0 +1,48 @@
+name: Cleanup or leftover rule
+description: Propose a safe cache path, gaming/dev cache, or AppData leftover rule for ClearMyWindows.
+labels: [enhancement, scanner-rule]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Help grow ClearMyWindows' open rule set! Make sure every suggested path is **safe to remove** (rebuilt automatically by the app, or leftover after uninstall) and **never touches user documents, logins, save files, or licenses**.
+  - type: dropdown
+    id: rule_kind
+    attributes:
+      label: Rule category
+      options:
+        - System or app cache
+        - Developer / toolchain cache
+        - Gaming cache or redistributable
+        - AI tool cache
+        - AppData leftover / vendor allowlist
+    validations:
+      required: true
+  - type: input
+    id: target_app
+    attributes:
+      label: App or tool name
+      placeholder: "e.g. Visual Studio Code, Steam, Docker Desktop"
+    validations:
+      required: true
+  - type: textarea
+    id: safe_paths
+    attributes:
+      label: Safe paths to detect
+      description: Use `%LOCALAPPDATA%`, `%APPDATA%`, or `%USERPROFILE%` placeholders instead of your Windows username.
+      placeholder: |
+        %LOCALAPPDATA%\ExampleApp\Cache
+    validations:
+      required: true
+  - type: textarea
+    id: excluded_paths
+    attributes:
+      label: Paths that must NOT be touched (if any)
+      description: Mention any nearby folders holding projects, save games, keys, or settings.
+  - type: textarea
+    id: verification
+    attributes:
+      label: How did you verify it's safe?
+      placeholder: "Moved the folder to Recycle Bin and relaunched the app; cache regenerated cleanly without losing settings."
+    validations:
+      required: true
