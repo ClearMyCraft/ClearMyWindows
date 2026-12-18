@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-18
+
 ### Added
 - **Coding Agents in AI Tools**: Added Aider, Cline, Roo Code (VS Code, Insiders, VSCodium, Cursor, Windsurf), Continue, goose, OpenCode, and Zed, with rebuildable caches selected by default, history/checkpoints opt-in, and `oauth-keys.env` protected in `SafetyPolicy`.
 - **Accessibility pass**: Added Narrator names for window buttons, sidebar items, scan orbs, overview cards, and result checkboxes; respects Windows *Animation effects* off and Windows high-contrast themes.
