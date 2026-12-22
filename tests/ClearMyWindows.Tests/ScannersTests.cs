@@ -1,4 +1,6 @@
+using System.Globalization;
 using ClearMyWindows.Core.Demo;
+using ClearMyWindows.Core.Localization;
 using ClearMyWindows.Core.Models;
 using ClearMyWindows.Core.Safety;
 using ClearMyWindows.Core.Scanners;
@@ -239,6 +241,15 @@ public sealed class ScannersTests
         Assert.Equal(2, report.OrphanedLeftovers.Count);
         Assert.Contains(report.OrphanedLeftovers, o => o.FolderName == "RemovedChatClient" && o.Scope == "Roaming");
         Assert.Contains(report.OrphanedLeftovers, o => o.FolderName == "OldVideoEditor2023" && o.Scope == "Local");
+
+        AppLocalizer german = new(paths, detectedCultureOverride: new CultureInfo("de-DE"));
+        // A missing program is a guess, so the person decides, and is told why in their own language.
+        Assert.All(report.OrphanedLeftovers.Select(o => o.ToScanItem("", "", "")), item =>
+        {
+            Assert.False(item.IsSelectedByDefault);
+            Assert.Equal(CleanupSafetyLevel.OptIn, item.SafetyLevel);
+            Assert.NotEqual(item.SafetyReason, german.LocalizeSafetyReason(item.SafetyReason));
+        });
         Assert.Equal(12_288, report.TotalOrphanedBytes);
     }
 

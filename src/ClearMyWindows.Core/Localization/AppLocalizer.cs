@@ -403,7 +403,7 @@ public sealed partial class AppLocalizer : INotifyPropertyChanged
                 this["ItemReason_SimilarPhoto"],
             "Low 2D Laplacian focus variance — strictly unchecked by default so intentional bokeh or motion shots are never removed without your review." =>
                 this["ItemReason_BlurryPhoto"],
-            "Orphaned AppData directory with no matching installed Win32 app or active process — moves safely to Recycle Bin." =>
+            "No installed program has a name like this folder. It may still hold game saves or data of a portable app, so look before you select it." =>
                 this["Apps_OrphanSafetyReason"],
             "Official vendor installer via Windows Package Manager (winget) — upgrades in place while preserving user settings." =>
                 this["Updater_SafetyReasonVendor"],

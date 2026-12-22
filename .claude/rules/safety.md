@@ -12,7 +12,7 @@ The family-wide standard is [SAFETY.md](https://github.com/ClearMyCraft/.github/
 
 An item may be selected before the person has looked at it only when an app or tool rebuilds it without them noticing.
 
-- Never preselect AI chats, model weights, Git worktrees, blurry or similar photos, large files or old downloads.
+- Never preselect AI chats, model weights, Git worktrees, leftovers of uninstalled programs, blurry or similar photos, large files or old downloads.
 - A folder name proves nothing: `.gemini\tmp` holds saved chats. Check the vendor's documentation and link it in the pull request.
 - Doubt counts as a reason not to select. `GitWorkingTree` says "may have changes" when Git is missing, fails or is slow; do the same in new checks.
 

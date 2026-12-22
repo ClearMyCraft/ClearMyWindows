@@ -1114,22 +1114,12 @@ public sealed class MainViewModel : ObservableObject
             string scope = orphan.Scope;
             string? uninstalledApp = diffInfo?.UninstalledDisplayName;
 
-            ScanItem orphanItem = new()
-            {
-                Id = $"orphan-{scope}-{folderName}",
-                Title = $"{folderName} (Orphaned {scope} AppData)",
-                Path = orphan.FullPath,
-                SizeBytes = orphan.SizeBytes,
-                CategoryKey = "orphans",
-                Subtitle = isNewlyUninstalled && uninstalledApp is not null
+            ScanItem orphanItem = orphan.ToScanItem(
+                title: $"{folderName} (Orphaned {scope} AppData)",
+                subtitle: isNewlyUninstalled && uninstalledApp is not null
                     ? $"Left behind after uninstalling '{uninstalledApp}' · AppData\\{scope}"
                     : $"No matching installed Win32 app or running process · AppData\\{scope}",
-                SafetyLevel = CleanupSafetyLevel.Safe,
-                IsSelectedByDefault = true,
-                WarningBadge = isNewlyUninstalled ? $"Recently Uninstalled · {scope}" : $"Orphaned · {scope}",
-                SafetyReason = "Orphaned AppData directory with no matching installed Win32 app or active process — moves safely to Recycle Bin.",
-                LastModified = orphan.LastModified
-            };
+                badge: isNewlyUninstalled ? $"Recently Uninstalled · {scope}" : $"Orphaned · {scope}");
 
             _allCurrentChecklistItems.Add(new SelectableScanItemViewModel(
                 orphanItem,
@@ -1156,20 +1146,18 @@ public sealed class MainViewModel : ObservableObject
             string scope = extraDiff.Scope;
             string uninstalledDisplayName = extraDiff.UninstalledDisplayName;
 
-            ScanItem diffItem = new()
+            OrphanedAppDataItem leftover = new()
             {
-                Id = $"orphan-diff-{scope}-{folderName}",
-                Title = $"{folderName} (Leftover from {uninstalledDisplayName})",
-                Path = extraDiff.FullPath,
+                FolderName = folderName,
+                FullPath = extraDiff.FullPath,
+                Scope = scope,
                 SizeBytes = extraDiff.SizeBytes,
-                CategoryKey = "orphans",
-                Subtitle = $"Newly uninstalled since last snapshot · AppData\\{scope}",
-                SafetyLevel = CleanupSafetyLevel.Safe,
-                IsSelectedByDefault = true,
-                WarningBadge = $"Recently Uninstalled · {scope}",
-                SafetyReason = "Orphaned AppData directory with no matching installed Win32 app or active process — moves safely to Recycle Bin.",
                 LastModified = extraDiff.LastModified
             };
+            ScanItem diffItem = leftover.ToScanItem(
+                title: $"{folderName} (Leftover from {uninstalledDisplayName})",
+                subtitle: $"Newly uninstalled since last snapshot · AppData\\{scope}",
+                badge: $"Recently Uninstalled · {scope}");
 
             _allCurrentChecklistItems.Add(new SelectableScanItemViewModel(
                 diffItem,

@@ -198,7 +198,7 @@ public sealed partial class AppLocalizer
         ["Apps_OrphanSubDiffFormat"] = @"Récemment désinstallé depuis le dernier instantané · AppData\{0}",
         ["Apps_BadgeRecentlyUninstalledFormat"] = "Désinstallé récemment · {0}",
         ["Apps_BadgeOrphanedFormat"] = "Orphelin · {0}",
-        ["Apps_OrphanSafetyReason"] = "Dossier AppData orphelin sans application installée ni processus actif — déplacé vers la Corbeille.",
+        ["Apps_OrphanSafetyReason"] = "Aucun programme installé ne porte un nom proche de celui de ce dossier. Il peut quand même contenir des sauvegardes de jeu ou les données d'une application portable : vérifiez avant de le sélectionner.",
 
         ["Updater_Title"] = "Mises à jour via le Gestionnaire de paquets Windows (winget)",
         ["Updater_OptInSwitch"] = "Mises à jour sur activation (utilise le réseau via winget uniquement au clic sur Vérifier)",
@@ -655,7 +655,7 @@ public sealed partial class AppLocalizer
         ["Apps_OrphanSubDiffFormat"] = @"前回スナップショット以降にアンインストール · AppData\{0}",
         ["Apps_BadgeRecentlyUninstalledFormat"] = "最近削除 · {0}",
         ["Apps_BadgeOrphanedFormat"] = "孤立 · {0}",
-        ["Apps_OrphanSafetyReason"] = "対応するアプリや実行中プロセスが存在しない孤立 AppData フォルダーです — ごみ箱へ安全に移動します。",
+        ["Apps_OrphanSafetyReason"] = "このフォルダーに似た名前のインストール済みプログラムはありません。ゲームのセーブデータやポータブルアプリのデータが入っている場合もあるので、選択する前に確認してください。",
 
         ["Updater_Title"] = "Windows パッケージ マネージャー (winget) アプリ更新",
         ["Updater_OptInSwitch"] = "オプトイン アプリ更新（「確認」をクリックした時のみ winget 経由で通信します）",
@@ -1112,7 +1112,7 @@ public sealed partial class AppLocalizer
         ["Apps_OrphanSubDiffFormat"] = @"自上次快照以来新卸载 · AppData\{0}",
         ["Apps_BadgeRecentlyUninstalledFormat"] = "近期卸载 · {0}",
         ["Apps_BadgeOrphanedFormat"] = "孤立残留 · {0}",
-        ["Apps_OrphanSafetyReason"] = "未匹配到任何已安装 Win32 程序或运行中进程的孤立 AppData 目录 — 将安全移至回收站。",
+        ["Apps_OrphanSafetyReason"] = "没有名称与此文件夹相近的已安装程序。其中仍可能有游戏存档或便携应用的数据，请先查看再选择。",
 
         ["Updater_Title"] = "通过 Windows 程序包管理器 (winget) 检查更新",
         ["Updater_OptInSwitch"] = "手动开启应用更新器（仅在您点击“检查”时通过 winget 联网）",

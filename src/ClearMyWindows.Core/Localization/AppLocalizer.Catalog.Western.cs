@@ -216,7 +216,7 @@ public sealed partial class AppLocalizer
         ["Apps_OrphanSubDiffFormat"] = @"Newly uninstalled since last snapshot · AppData\{0}",
         ["Apps_BadgeRecentlyUninstalledFormat"] = "Recently Uninstalled · {0}",
         ["Apps_BadgeOrphanedFormat"] = "Orphaned · {0}",
-        ["Apps_OrphanSafetyReason"] = "Orphaned AppData directory with no matching installed Win32 app or active process — moves safely to Recycle Bin.",
+        ["Apps_OrphanSafetyReason"] = "No installed program has a name like this folder. It may still hold game saves or data of a portable app, so look before you select it.",
 
         ["Updater_Title"] = "App Updates via Windows Package Manager (winget)",
         ["Updater_OptInSwitch"] = "Opt-In App Updater (uses network via winget only when you click Check)",
@@ -678,7 +678,7 @@ public sealed partial class AppLocalizer
         ["Apps_OrphanSubDiffFormat"] = @"Recién desinstalada desde la última instantánea · AppData\{0}",
         ["Apps_BadgeRecentlyUninstalledFormat"] = "Recién desinstalado · {0}",
         ["Apps_BadgeOrphanedFormat"] = "Huérfano · {0}",
-        ["Apps_OrphanSafetyReason"] = "Carpeta AppData huérfana sin aplicación instalada ni proceso activo — se mueve de forma segura a la Papelera.",
+        ["Apps_OrphanSafetyReason"] = "Ningún programa instalado tiene un nombre parecido al de esta carpeta. Aun así puede contener partidas guardadas o datos de una aplicación portátil, así que revísala antes de seleccionarla.",
 
         ["Updater_Title"] = "Actualizaciones mediante Windows Package Manager (winget)",
         ["Updater_OptInSwitch"] = "Actualizador opcional de apps (usa red vía winget solo al pulsar Comprobar)",
@@ -1135,7 +1135,7 @@ public sealed partial class AppLocalizer
         ["Apps_OrphanSubDiffFormat"] = @"Seit letztem Snapshot neu deinstalliert · AppData\{0}",
         ["Apps_BadgeRecentlyUninstalledFormat"] = "Kürzlich deinstalliert · {0}",
         ["Apps_BadgeOrphanedFormat"] = "Verwaist · {0}",
-        ["Apps_OrphanSafetyReason"] = "Verwaister AppData-Ordner ohne zugehörige Win32-Anwendung oder laufenden Prozess — wird sicher in den Papierkorb verschoben.",
+        ["Apps_OrphanSafetyReason"] = "Kein installiertes Programm heißt so ähnlich wie dieser Ordner. Er kann trotzdem Spielstände oder Daten einer portablen App enthalten, also vor dem Auswählen ansehen.",
 
         ["Updater_Title"] = "App-Updates über Windows Package Manager (winget)",
         ["Updater_OptInSwitch"] = "Opt-In-App-Updater (nutzt Netzwerk über winget nur beim Klick auf Prüfen)",

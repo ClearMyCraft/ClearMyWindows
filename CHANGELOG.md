@@ -12,7 +12,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 - Moved to .NET 10, which Microsoft supports until November 2028. Support for .NET 8 ended in November 2026.
 - Cache and temp folders are emptied instead of removed, and files in `%TEMP%` that are younger than a day stay, because a running installer may still need them.
 - After a cleanup the app says that items were moved and that emptying the Recycle Bin frees the space.
-- Saved Gemini CLI chats and checkpoints are no longer selected by default.
+- Saved Gemini CLI chats and checkpoints are no longer selected by default, and neither are folders of programs that seem to be uninstalled. They can hold game saves or the data of a portable app.
 - `--dry-run` wins over `--clean`, and an unknown command line option stops the run.
 
 ### Fixed
