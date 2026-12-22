@@ -37,7 +37,7 @@ public sealed class AIToolsScanner
         _paths = paths ?? new EnvironmentPaths();
         _exclusions = exclusions;
         _extraWorkspaceRoots = extraWorkspaceRoots?.ToList() ?? [];
-        _gitDirtyChecker = gitDirtyChecker ?? CheckGitWorktreeDirtyAsync;
+        _gitDirtyChecker = gitDirtyChecker ?? GitWorkingTree.MayHaveUncommittedChangesAsync;
     }
 
     public async Task<ScanReport> ScanAsync(
@@ -98,7 +98,8 @@ public sealed class AIToolsScanner
                 SafetyLevel = rule.SafetyLevel,
                 IsSelectedByDefault = selectedByDefault,
                 WarningBadge = rule.WarningBadge,
-                LastModified = lastMod
+                LastModified = lastMod,
+                KeepsFolder = true
             };
 
             switch (rule.CategoryKey)
@@ -245,7 +246,6 @@ public sealed class AIToolsScanner
 
             // Google Gemini & Antigravity
             new("ai-gemini-cache", "Gemini CLI Cache", "assistants", Path.Combine(home, ".gemini", "cache"), "Gemini CLI tool & response cache", CleanupSafetyLevel.Safe),
-            new("ai-gemini-tmp", "Gemini Temporary Artifacts", "assistants", Path.Combine(home, ".gemini", "tmp"), "Gemini scratch workspace buffers", CleanupSafetyLevel.Safe),
             new("ai-antigravity-cache", "Antigravity Browser & Cache", "assistants", Path.Combine(roaming, "Antigravity", "Cache"), "Antigravity IDE HTTP & webview cache", CleanupSafetyLevel.Safe),
             new("ai-antigravity-cacheddata", "Antigravity CachedData", "assistants", Path.Combine(roaming, "Antigravity", "CachedData"), "Old V8 compiled bundle caches", CleanupSafetyLevel.Safe),
 
@@ -273,6 +273,8 @@ public sealed class AIToolsScanner
             new("agent-opencode-logs", "OpenCode Logs", "coding-agents", Path.Combine(home, ".local", "share", "opencode", "log"), "Server logs & profiles", CleanupSafetyLevel.Safe),
             new("agent-opencode-cache", "OpenCode Package Cache", "coding-agents", Path.Combine(home, ".cache", "opencode"), "Provider & plugin packages", CleanupSafetyLevel.Safe),
             new("agent-opencode-snapshot", "OpenCode Undo Snapshots", "coding-agents", Path.Combine(home, ".local", "share", "opencode", "snapshot"), "Git snapshots used for /undo (opencode.db & auth.json untouched)", CleanupSafetyLevel.OptIn, "Opt-in · Agent history"),
+            // Despite its name, this folder holds every saved chat (<project>/chats) and checkpoint.
+            new("agent-gemini-chats", "Gemini CLI Chats & Checkpoints", "coding-agents", Path.Combine(home, ".gemini", "tmp"), "Saved sessions used by /resume", CleanupSafetyLevel.OptIn, "Opt-in · Agent history"),
             new("agent-zed-logs", "Zed Logs", "coding-agents", Path.Combine(local, "Zed", "logs"), "Zed diagnostic logs", CleanupSafetyLevel.Safe),
             new("agent-cline-cli-tasks", "Cline CLI Task History", "coding-agents", Path.Combine(home, ".cline", "data", "tasks"), "Saved CLI task transcripts", CleanupSafetyLevel.OptIn, "Opt-in · Agent history"),
             .. BuildVsCodeAgentRules(roaming),
@@ -400,50 +402,5 @@ public sealed class AIToolsScanner
         }
 
         return scanned;
-    }
-
-    public static async Task<bool> CheckGitWorktreeDirtyAsync(
-        string worktreePath,
-        CancellationToken cancellationToken = default)
-    {
-        string gitMarker = Path.Combine(worktreePath, ".git");
-        if (!File.Exists(gitMarker) && !Directory.Exists(gitMarker))
-        {
-            return false;
-        }
-
-        try
-        {
-            ProcessStartInfo psi = new()
-            {
-                FileName = "git",
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            };
-            psi.ArgumentList.Add("-C");
-            psi.ArgumentList.Add(worktreePath);
-            psi.ArgumentList.Add("status");
-            psi.ArgumentList.Add("--porcelain");
-
-            using Process? proc = Process.Start(psi);
-            if (proc is null)
-            {
-                return false;
-            }
-
-            using CancellationTokenSource timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeoutCts.CancelAfter(TimeSpan.FromSeconds(4));
-
-            string stdout = await proc.StandardOutput.ReadToEndAsync(timeoutCts.Token);
-            await proc.WaitForExitAsync(timeoutCts.Token);
-
-            return proc.ExitCode == 0 && !string.IsNullOrWhiteSpace(stdout);
-        }
-        catch (Exception)
-        {
-            return false;
-        }
     }
 }

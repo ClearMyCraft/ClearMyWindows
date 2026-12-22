@@ -51,7 +51,7 @@ public sealed class ProjectPurgeScanner
         _exclusions = exclusions;
         _dormantDaysThreshold = Math.Max(1, dormantDaysThreshold);
         _referenceNow = referenceNow ?? DateTimeOffset.UtcNow;
-        _gitDirtyChecker = gitDirtyChecker ?? AIToolsScanner.CheckGitWorktreeDirtyAsync;
+        _gitDirtyChecker = gitDirtyChecker ?? GitWorkingTree.MayHaveUncommittedChangesAsync;
 
         List<string>? explicitRoots = workspaceRoots?.Where(r => !string.IsNullOrWhiteSpace(r)).ToList();
         _workspaceRoots = explicitRoots is { Count: > 0 }
@@ -118,7 +118,7 @@ public sealed class ProjectPurgeScanner
             DateTimeOffset projectLastActive = DetermineProjectLastActivity(projectDir, artifactLatest);
             int ageDays = Math.Max(0, (int)(_referenceNow - projectLastActive).TotalDays);
 
-            string gitKey = ResolveEnclosingGitRoot(projectDir.FullName) ?? projectDir.FullName;
+            string gitKey = GitWorkingTree.FindRepositoryRoot(projectDir.FullName) ?? projectDir.FullName;
             if (!gitDirtyCache.TryGetValue(gitKey, out bool isDirty))
             {
                 isDirty = await _gitDirtyChecker(gitKey, cancellationToken);
@@ -380,23 +380,6 @@ public sealed class ProjectPurgeScanner
         }
 
         return fallbackArtifactTimestamp ?? DateTimeOffset.UtcNow;
-    }
-
-    private static string? ResolveEnclosingGitRoot(string startDir)
-    {
-        DirectoryInfo? cur = new(startDir);
-        int steps = 0;
-        while (cur is not null && steps < 8)
-        {
-            string dotGit = Path.Combine(cur.FullName, ".git");
-            if (Directory.Exists(dotGit) || File.Exists(dotGit))
-            {
-                return cur.FullName;
-            }
-            cur = cur.Parent;
-            steps++;
-        }
-        return null;
     }
 
     private static List<string> BuildDefaultWorkspaceRoots(string userProfile) =>

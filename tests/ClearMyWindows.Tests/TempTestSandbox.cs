@@ -14,7 +14,8 @@ internal sealed class TempTestSandbox : IDisposable
 
     public string CreateFile(string relativePath, byte[] content, DateTime? timestampUtc = null)
     {
-        string fullPath = Path.Combine(RootPath, relativePath);
+        // Tests spell paths the Windows way; this keeps them runnable on macOS and Linux too.
+        string fullPath = Path.Combine(RootPath, relativePath.Replace('\\', Path.DirectorySeparatorChar));
         string? dir = Path.GetDirectoryName(fullPath);
         if (!string.IsNullOrEmpty(dir))
         {

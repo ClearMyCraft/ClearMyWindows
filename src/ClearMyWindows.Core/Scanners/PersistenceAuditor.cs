@@ -5,6 +5,7 @@ using System.Runtime.Versioning;
 using Microsoft.Win32;
 using ClearMyWindows.Core.Hygiene;
 using ClearMyWindows.Core.Models;
+using ClearMyWindows.Core.Utilities;
 
 namespace ClearMyWindows.Core.Scanners;
 
@@ -472,7 +473,7 @@ public sealed class PersistenceAuditor
         {
             ProcessStartInfo psi = new()
             {
-                FileName = "schtasks.exe",
+                FileName = SystemTools.InSystem32("schtasks.exe"),
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 UseShellExecute = false,

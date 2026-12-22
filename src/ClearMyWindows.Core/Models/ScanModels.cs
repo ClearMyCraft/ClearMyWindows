@@ -31,10 +31,18 @@ public sealed record ScanItem
     public required string CategoryKey { get; init; }
     public string Subtitle { get; init; } = string.Empty;
     public CleanupSafetyLevel SafetyLevel { get; init; } = CleanupSafetyLevel.Safe;
-    public bool IsSelectedByDefault { get; init; } = true;
+    /// <summary>A scanner has to say so when an item may be selected before the person has looked at it.</summary>
+    public bool IsSelectedByDefault { get; init; }
+
     public string? WarningBadge { get; init; }
     public string SafetyReason { get; init; } = "Rebuildable cache or temporary file — regenerates automatically when needed.";
     public DateTimeOffset? LastModified { get; init; }
+
+    /// <summary>The folder itself stays. Only what is inside goes, one entry at a time.</summary>
+    public bool KeepsFolder { get; init; }
+
+    /// <summary>With <see cref="KeepsFolder"/>, leaves entries alone that were touched more recently.</summary>
+    public TimeSpan? OnlyOlderThan { get; init; }
 
     public bool IsReadOnly => SafetyLevel == CleanupSafetyLevel.ReadOnlyInsight;
 }
@@ -95,6 +103,25 @@ public sealed record OrphanedAppDataItem
     public required string Scope { get; init; } // "Roaming" or "Local"
     public required long SizeBytes { get; init; }
     public DateTimeOffset? LastModified { get; init; }
+
+    /// <summary>
+    /// The row for the checklist. It is never selected in advance: that no installed program has a similar name is
+    /// a guess, and the folder may hold game saves or the data of a portable or Store app.
+    /// </summary>
+    public ScanItem ToScanItem(string title, string subtitle, string badge) => new()
+    {
+        Id = $"orphan-{Scope}-{FolderName}",
+        Title = title,
+        Path = FullPath,
+        SizeBytes = SizeBytes,
+        CategoryKey = "orphans",
+        Subtitle = subtitle,
+        SafetyLevel = CleanupSafetyLevel.OptIn,
+        IsSelectedByDefault = false,
+        WarningBadge = badge,
+        SafetyReason = "No installed program has a name like this folder. It may still hold game saves or data of a portable app, so look before you select it.",
+        LastModified = LastModified
+    };
 }
 
 public sealed record ApplicationsReport
@@ -167,5 +194,8 @@ public sealed record CleanOperationResult
     public int SkippedLockedCount { get; init; }
     public bool UsedRecycleBin { get; init; }
     public bool WasDemoNoOp { get; init; }
+
+    /// <summary>What was really removed, with the size that was really removed.</summary>
+    public IReadOnlyList<ScanItem> CleanedItems { get; init; } = [];
     public IReadOnlyList<string> Errors { get; init; } = [];
 }

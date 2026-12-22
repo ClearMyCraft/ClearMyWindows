@@ -61,7 +61,7 @@ public static class DemoData
                     Path = @"C:\Users\Alex\AppData\Local\Temp",
                     SizeBytes = FromGiB(1.3),
                     CategoryKey = "system",
-                    Subtitle = "Transient app & installer scratch files · 4,819 files",
+                    Subtitle = "App & installer scratch files older than a day · 4,819 files",
                     SafetyLevel = CleanupSafetyLevel.Safe,
                     IsSelectedByDefault = true,
                     LastModified = now.AddHours(-3)

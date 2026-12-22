@@ -1,6 +1,10 @@
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using System.Text;
 using ClearMyWindows.Core.Models;
 using ClearMyWindows.Core.Safety;
+using ClearMyWindows.Core.Utilities;
+using Microsoft.Win32;
 
 namespace ClearMyWindows.Core.Cleaning;
 
@@ -17,6 +21,9 @@ public sealed class RecycleBinCleaner
     private const ushort FOF_NOCONFIRMATION = 0x0010;
     private const ushort FOF_ALLOWUNDO = 0x0040;
     private const ushort FOF_NOERRORUI = 0x0400;
+
+    // Without this, Windows silently deletes anything the Recycle Bin cannot hold.
+    private const ushort FOF_WANTNUKEWARNING = 0x4000;
 
     private const uint SHERB_NOCONFIRMATION = 0x00000001;
     private const uint SHERB_NOPROGRESSUI = 0x00000002;
@@ -41,6 +48,10 @@ public sealed class RecycleBinCleaner
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
     private static extern int SHEmptyRecycleBinW(IntPtr hwnd, string? pszRootPath, uint dwFlags);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetVolumeNameForVolumeMountPointW(string lpszVolumeMountPoint, StringBuilder lpszVolumeName, int cchBufferLength);
 
     private readonly ExclusionStore? _exclusionStore;
     private readonly bool _isDemoMode;
@@ -90,6 +101,8 @@ public sealed class RecycleBinCleaner
         int skippedExcluded = 0;
         int skippedLocked = 0;
         List<string> errors = [];
+        List<ScanItem> cleanedItems = [];
+        bool useRecycleBin = sendToRecycleBin && OperatingSystem.IsWindows();
 
         foreach (ScanItem item in itemList)
         {
@@ -101,14 +114,15 @@ public sealed class RecycleBinCleaner
                 continue;
             }
 
-            if (SafetyPolicy.IsProtectedPath(item.Path, out string reason))
+            if (SafetyPolicy.IsRemovalBlocked(item.Path, out string reason))
             {
                 skippedProtected++;
                 errors.Add($"Blocked protected path '{item.Path}': {reason}");
                 continue;
             }
 
-            if (_exclusionStore is not null && _exclusionStore.IsExcluded(item.Path))
+            bool holdsExclusion = !item.KeepsFolder && _exclusionStore?.HasExclusionInside(item.Path) == true;
+            if (holdsExclusion || _exclusionStore?.IsExcluded(item.Path) == true)
             {
                 skippedExcluded++;
                 continue;
@@ -122,36 +136,49 @@ public sealed class RecycleBinCleaner
                 continue;
             }
 
-            try
+            if (useRecycleBin && OperatingSystem.IsWindows() && IsRecycleBinTurnedOff(item.Path))
             {
-                if (sendToRecycleBin && RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && OperatingSystem.IsWindows())
+                skippedLocked++;
+                errors.Add($"The Recycle Bin is turned off for the drive of '{item.Path}'. Nothing was removed.");
+                continue;
+            }
+
+            if (item.KeepsFolder && Directory.Exists(item.Path))
+            {
+                long removedBytes = 0;
+                int removedEntries = 0;
+                foreach (FolderEntry entry in FolderContents
+                    .Removable(item.Path, _exclusionStore, item.OnlyOlderThan, cancellationToken: cancellationToken)
+                    .ToList())
                 {
-                    if (MoveToWindowsRecycleBin(item.Path, out int winResult))
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (TryRemove(entry.Path, useRecycleBin, errors))
                     {
-                        deletedCount++;
-                        reclaimedBytes += item.SizeBytes;
+                        removedEntries++;
+                        removedBytes += entry.SizeBytes;
                     }
                     else
                     {
                         skippedLocked++;
-                        errors.Add($"Recycle Bin operation skipped '{item.Path}' (Win32 code 0x{winResult:X}).");
                     }
                 }
-                else
+
+                if (removedEntries > 0)
                 {
-                    DeleteDirectly(item.Path);
                     deletedCount++;
-                    reclaimedBytes += item.SizeBytes;
+                    reclaimedBytes += removedBytes;
+                    cleanedItems.Add(item with { SizeBytes = removedBytes });
                 }
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            else if (TryRemove(item.Path, useRecycleBin, errors))
             {
-                skippedLocked++;
+                deletedCount++;
+                reclaimedBytes += item.SizeBytes;
+                cleanedItems.Add(item);
             }
-            catch (Exception ex)
+            else
             {
                 skippedLocked++;
-                errors.Add($"{item.Path}: {ex.Message}");
             }
         }
 
@@ -162,10 +189,76 @@ public sealed class RecycleBinCleaner
             SkippedProtectedCount = skippedProtected,
             SkippedExcludedCount = skippedExcluded,
             SkippedLockedCount = skippedLocked,
-            UsedRecycleBin = sendToRecycleBin && RuntimeInformation.IsOSPlatform(OSPlatform.Windows),
+            UsedRecycleBin = useRecycleBin,
             WasDemoNoOp = false,
+            CleanedItems = cleanedItems,
             Errors = errors
         };
+    }
+
+    /// <summary>Files in use are common in caches and are left alone without an error message.</summary>
+    private static bool TryRemove(string path, bool useRecycleBin, List<string> errors)
+    {
+        try
+        {
+            if (!useRecycleBin)
+            {
+                DeleteDirectly(path);
+                return true;
+            }
+
+            if (MoveToWindowsRecycleBin(path, out int errorCode))
+            {
+                return true;
+            }
+
+            errors.Add($"Recycle Bin operation skipped '{path}' (Win32 code 0x{errorCode:X}).");
+            return false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+        catch (Exception ex)
+        {
+            errors.Add($"{path}: {ex.Message}");
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// "Don't move files to the Recycle Bin" is a per-drive setting. With it on, Windows would delete
+    /// every file for good, one warning at a time.
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    private static bool IsRecycleBinTurnedOff(string path)
+    {
+        try
+        {
+            string? root = Path.GetPathRoot(Path.GetFullPath(path));
+            StringBuilder volumeName = new(64);
+            if (string.IsNullOrEmpty(root) || !GetVolumeNameForVolumeMountPointW(root, volumeName, volumeName.Capacity))
+            {
+                return false;
+            }
+
+            // \\?\Volume{guid}\ is stored under the key {guid}.
+            string name = volumeName.ToString();
+            int start = name.IndexOf('{', StringComparison.Ordinal);
+            int end = name.IndexOf('}', StringComparison.Ordinal);
+            if (start < 0 || end < start)
+            {
+                return false;
+            }
+
+            using RegistryKey? key = Registry.CurrentUser.OpenSubKey(
+                @"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\" + name[start..(end + 1)]);
+            return key?.GetValue("NukeOnDelete") is int value && value != 0;
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException or ArgumentException)
+        {
+            return false;
+        }
     }
 
     public static string BuildDoubleNullTerminatedPath(string fullPath)
@@ -186,7 +279,7 @@ public sealed class RecycleBinCleaner
                 wFunc = FO_DELETE,
                 pFrom = pFromPtr,
                 pTo = IntPtr.Zero,
-                fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT,
+                fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT | FOF_WANTNUKEWARNING,
                 fAnyOperationsAborted = false,
                 hNameMappings = IntPtr.Zero,
                 lpszProgressTitle = IntPtr.Zero

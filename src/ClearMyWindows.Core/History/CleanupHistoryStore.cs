@@ -82,7 +82,8 @@ public sealed class CleanupHistoryStore
         CleanOperationResult result,
         DateTimeOffset? timestampOverride = null)
     {
-        List<CleanedItemRecord> records = cleanedItems
+        // Log what was removed, not what was asked for: files in use stay behind.
+        List<CleanedItemRecord> records = (result.CleanedItems.Count > 0 ? result.CleanedItems : cleanedItems)
             .Select(i => new CleanedItemRecord(i.Title, i.Path, i.SizeBytes, i.CategoryKey, i.SafetyReason))
             .ToList();
 
@@ -168,7 +169,7 @@ public sealed class CleanupHistoryStore
         {
             Process.Start(new ProcessStartInfo
             {
-                FileName = "explorer.exe",
+                FileName = SystemTools.Explorer,
                 Arguments = "shell:RecycleBinFolder",
                 UseShellExecute = true
             });

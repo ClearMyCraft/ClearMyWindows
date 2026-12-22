@@ -590,11 +590,16 @@ public sealed class WingetUpdaterManager
             return (-1, string.Empty, "winget.exe is only available on Windows 10/11.");
         }
 
+        if (SystemTools.Winget is not string wingetPath)
+        {
+            return (-1, string.Empty, "winget was not found. Install \"App Installer\" from the Microsoft Store.");
+        }
+
         try
         {
             ProcessStartInfo psi = new()
             {
-                FileName = "winget.exe",
+                FileName = wingetPath,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 StandardOutputEncoding = Encoding.UTF8,
