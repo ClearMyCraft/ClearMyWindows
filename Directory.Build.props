@@ -2,7 +2,7 @@
 
   <!-- One place for the version and the settings every project shares. Release builds override Version. -->
   <PropertyGroup>
-    <Version>0.3.0</Version>
+    <Version>0.4.0</Version>
     <Company>Clear My Craft</Company>
     <Copyright>Copyright (C) 2026 Clear My Craft. GPL-3.0-or-later.</Copyright>
     <Nullable>enable</Nullable>

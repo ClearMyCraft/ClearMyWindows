@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-22
+
 ### Added
 - The app now asks before it cleans, deletes permanently, empties the Recycle Bin, compacts a virtual disk (which shuts down WSL) or removes drivers. It says where the items go and warns when they may hold uncommitted Git changes.
 
