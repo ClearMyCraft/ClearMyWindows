@@ -11,7 +11,7 @@
 <p>
   <a href="https://github.com/ClearMyCraft/ClearMyWindows/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ClearMyCraft/ClearMyWindows/actions/workflows/ci.yml/badge.svg?style=flat-square"></a>
   <a href="https://github.com/ClearMyCraft/ClearMyWindows/releases"><img alt="Release" src="https://img.shields.io/github/v/release/ClearMyCraft/ClearMyWindows?include_prereleases&sort=semver&style=flat-square&color=7a5af8"></a>
-  <img alt=".NET 8 · Windows 10/11" src="https://img.shields.io/badge/.NET%208-Windows%2010%2F11-512BD4?style=flat-square&logo=dotnet&logoColor=white">
+  <img alt=".NET 10 · Windows 10/11" src="https://img.shields.io/badge/.NET%2010-Windows%2010%2F11-512BD4?style=flat-square&logo=dotnet&logoColor=white">
   <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-2563eb?style=flat-square"></a>
 </p>
 
@@ -24,11 +24,11 @@
 
 </div>
 
-**ClearMyWindows** is a free, open-source Windows 10/11 cleaner, reversible privacy toolkit, app leftover finder, and disk space map built natively with .NET 8 and WPF (portable single-file builds for x64 and ARM64).
+**ClearMyWindows** is a free, open-source Windows 10/11 cleaner, reversible privacy toolkit, app leftover finder, and disk space map built natively with .NET 10 and WPF (portable single-file builds for x64 and ARM64).
 
 - **Offline by default** — Zero telemetry, kernel drivers, or background services (the optional `winget` app update checker is off unless you turn it on).
 - **Nothing hidden** — Every item shows its exact file or registry path and a plain-English reason why it is safe before you confirm.
-- **Recycle Bin first** — Cleaned files move to the Windows Recycle Bin first, and every Windows 11 debloat toggle has a 1-click undo snapshot.
+- **Recycle Bin first** — The app asks before it cleans, then moves files to the Windows Recycle Bin. If the Recycle Bin is turned off for a drive, the item stays where it is. Every Windows 11 debloat toggle has a 1-click undo snapshot.
 - **6 languages** — Switch live between English, Spanish, German, French, Japanese, and Simplified Chinese.
 
 <p align="center">
@@ -76,7 +76,7 @@
 
 ## Command Line (CLI)
 
-Run scriptable scans from PowerShell or Terminal. Dry-run is the default; nothing is moved unless you explicitly pass `--clean` (and removals still go to the Recycle Bin):
+Run scriptable scans from PowerShell or Terminal. Dry-run is the default; nothing is moved unless you explicitly pass `--clean` (and removals still go to the Recycle Bin). `--dry-run` always wins, and an unknown option stops the run with exit code 64:
 
 ```powershell
 .\ClearMyWindows.exe --cli --dry-run
@@ -86,13 +86,13 @@ Run scriptable scans from PowerShell or Terminal. Dry-run is the default; nothin
 
 ## Build from Source
 
-Requires the **.NET 8.0 SDK** on Windows 10 (21H2+) or Windows 11:
+Requires the **.NET 10 SDK** on Windows 10 (21H2+) or Windows 11:
 
 ```powershell
 git clone https://github.com/ClearMyCraft/ClearMyWindows.git
 cd ClearMyWindows
 dotnet test ClearMyWindows.sln --configuration Release
-pwsh scripts/package.ps1 -Version 0.2.1-local
+pwsh scripts/package.ps1 -Version 0.3.0-local
 .\publish\win-x64\ClearMyWindows.exe --demo
 ```
 

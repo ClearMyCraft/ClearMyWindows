@@ -20,7 +20,8 @@ public sealed record CliOptionsParsed(
     bool IsNotify,
     bool IsDemo,
     int? LowStorageThresholdGb,
-    string? SpaceLensTargetDir)
+    string? SpaceLensTargetDir,
+    IReadOnlyList<string> Problems)
 {
     public static CliOptionsParsed Parse(IReadOnlyList<string> args)
     {
@@ -31,6 +32,8 @@ public sealed record CliOptionsParsed(
         bool isDemo = false;
         int? lowStorageGb = null;
         string? spaceLensDir = null;
+        bool explicitDryRun = false;
+        List<string> problems = [];
 
         for (int i = 0; i < args.Count; i++)
         {
@@ -41,7 +44,7 @@ public sealed record CliOptionsParsed(
             }
             else if (a.Equals("--dry-run", StringComparison.OrdinalIgnoreCase))
             {
-                // Default safe preview mode
+                explicitDryRun = true;
             }
             else if (a.Equals("--json", StringComparison.OrdinalIgnoreCase))
             {
@@ -65,12 +68,20 @@ public sealed record CliOptionsParsed(
                 {
                     lowStorageGb = gb;
                 }
+                else
+                {
+                    problems.Add("--low-storage-gb needs a whole number above 0.");
+                }
             }
             else if (a.Equals("--low-storage-gb", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Count)
             {
                 if (int.TryParse(args[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out int gb) && gb > 0)
                 {
                     lowStorageGb = gb;
+                }
+                else
+                {
+                    problems.Add("--low-storage-gb needs a whole number above 0.");
                 }
             }
             else if (a.StartsWith("--space-lens=", StringComparison.OrdinalIgnoreCase))
@@ -81,10 +92,14 @@ public sealed record CliOptionsParsed(
             {
                 spaceLensDir = args[++i].Trim('"');
             }
+            else
+            {
+                problems.Add($"Unknown option or missing value: {a}");
+            }
         }
 
-        // SAFETY INVARIANT: --notify (scheduled preview) NEVER deletes unattended, and --dry-run is strictly default!
-        bool allowClean = explicitClean && !isNotify;
+        // SAFETY INVARIANT: --notify (scheduled preview) NEVER deletes unattended, and --dry-run always wins!
+        bool allowClean = explicitClean && !isNotify && !explicitDryRun;
         bool isDryRun = !allowClean;
 
         return new CliOptionsParsed(
@@ -95,7 +110,8 @@ public sealed record CliOptionsParsed(
             IsNotify: isNotify,
             IsDemo: isDemo,
             LowStorageThresholdGb: lowStorageGb,
-            SpaceLensTargetDir: spaceLensDir);
+            SpaceLensTargetDir: spaceLensDir,
+            Problems: problems);
     }
 }
 
@@ -139,6 +155,9 @@ public sealed record CliJsonOutput(
 /// </summary>
 public sealed class CliRunner
 {
+    /// <summary>Exit code for a wrong option, the same as the Mac app's command line.</summary>
+    public const int UsageError = 64;
+
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
         WriteIndented = true,
@@ -175,6 +194,12 @@ public sealed class CliRunner
         CancellationToken cancellationToken = default)
     {
         CliOptionsParsed opts = CliOptionsParsed.Parse(rawArgs);
+        if (opts.Problems.Count > 0)
+        {
+            // A typo next to --clean must not run with settings nobody asked for.
+            await (stderr ?? stdout).WriteLineAsync("ClearMyWindows: " + string.Join(" ", opts.Problems));
+            return UsageError;
+        }
 
         ScanReport smartCare;
         ScanReport aiTools;
@@ -344,7 +369,7 @@ public sealed class CliRunner
 
             ProcessStartInfo psi = new()
             {
-                FileName = "powershell.exe",
+                FileName = SystemTools.PowerShell,
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 RedirectStandardOutput = true,

@@ -1921,6 +1921,11 @@ public sealed class MainViewModel : ObservableObject
     private async Task ExecuteCompactVhdxAsync(VhdxDiskRowViewModel row)
     {
         string displayName = row.DisplayName;
+        if (!Confirm(Localizer.Format("Confirm_CompactTitleFormat", displayName), Localizer["Confirm_CompactBody"]))
+        {
+            return;
+        }
+
         SetLocalizedBanner(loc => loc.Format("Banner_CompactingVhdxFormat", displayName));
         VhdxCompactResult res = await _vhdxCompactor.CompactVirtualDiskAsync(
             row.FilePath,
@@ -1938,6 +1943,11 @@ public sealed class MainViewModel : ObservableObject
         if (selected.Count == 0)
         {
             SetLocalizedBanner(loc => loc["Banner_NoDriversSelected"]);
+            return;
+        }
+
+        if (!Confirm(Localizer.Format("Confirm_DriversTitleFormat", selected.Count), Localizer["Confirm_DriversBody"]))
+        {
             return;
         }
 
@@ -2145,7 +2155,7 @@ public sealed class MainViewModel : ObservableObject
             .Where(i => i.IsSelected && i.CanToggle)
             .ToList();
 
-        if (toClean.Count == 0)
+        if (toClean.Count == 0 || !ConfirmCleaning(toClean))
         {
             return;
         }
@@ -2163,7 +2173,8 @@ public sealed class MainViewModel : ObservableObject
         }
 
         HashSet<string> cleanedPaths = new(
-            toClean.Where(vm => !File.Exists(vm.Path) && !Directory.Exists(vm.Path)).Select(vm => vm.Path),
+            result.CleanedItems.Select(item => item.Path)
+                .Concat(toClean.Where(vm => !Path.Exists(vm.Path)).Select(vm => vm.Path)),
             StringComparer.OrdinalIgnoreCase);
 
         if (result.DeletedCount > 0)
@@ -2182,6 +2193,31 @@ public sealed class MainViewModel : ObservableObject
         SetLocalizedBanner(loc => usedBin
             ? loc.Format("Banner_CleanReclaimedBinFormat", reclaimedFormatted, deletedCount)
             : loc.Format("Banner_CleanReclaimedPermFormat", reclaimedFormatted, deletedCount));
+    }
+
+    private bool ConfirmCleaning(IReadOnlyCollection<SelectableScanItemViewModel> toClean)
+    {
+        string size = ByteFormatter.Format(toClean.Sum(i => i.SizeBytes));
+        string title = Localizer.Format(
+            _useRecycleBin ? "Confirm_CleanBinTitleFormat" : "Confirm_CleanPermTitleFormat", toClean.Count, size);
+        string message = Localizer[_useRecycleBin ? "Confirm_CleanBinBody" : "Confirm_CleanPermBody"];
+        int uncommitted = toClean.Count(i => i.Item.SafetyLevel == CleanupSafetyLevel.WarningDirtyWorktree);
+        if (uncommitted > 0)
+        {
+            message += Environment.NewLine + Environment.NewLine + Localizer.Format("Confirm_UncommittedFormat", uncommitted);
+        }
+
+        return Confirm(title, message);
+    }
+
+    /// <summary>Asks before anything that cannot be taken back with one click. Cancel is the default.</summary>
+    private static bool Confirm(string title, string message)
+    {
+        const MessageBoxButton buttons = MessageBoxButton.OKCancel;
+        MessageBoxResult answer = Application.Current?.MainWindow is Window owner
+            ? MessageBox.Show(owner, message, title, buttons, MessageBoxImage.Warning, MessageBoxResult.Cancel)
+            : MessageBox.Show(message, title, buttons, MessageBoxImage.Warning, MessageBoxResult.Cancel);
+        return answer == MessageBoxResult.OK;
     }
 
     private void RefreshWingetCommandStates()
@@ -2336,6 +2372,11 @@ public sealed class MainViewModel : ObservableObject
             return;
         }
 
+        if (!Confirm(Localizer["Confirm_EmptyBinTitle"], Localizer["Confirm_EmptyBinBody"]))
+        {
+            return;
+        }
+
         bool ok = _cleaner.EmptySystemRecycleBin();
         RefreshSystemHealthPill();
         SetLocalizedBanner(loc => ok ? loc["Banner_RecycleBinEmptied"] : loc["Banner_RecycleBinAlreadyEmpty"]);
@@ -2391,7 +2432,7 @@ public sealed class MainViewModel : ObservableObject
             {
                 Process.Start(new ProcessStartInfo
                 {
-                    FileName = "explorer.exe",
+                    FileName = SystemTools.Explorer,
                     Arguments = $"/select,\"{path}\"",
                     UseShellExecute = true
                 });
@@ -2400,7 +2441,7 @@ public sealed class MainViewModel : ObservableObject
             {
                 Process.Start(new ProcessStartInfo
                 {
-                    FileName = "explorer.exe",
+                    FileName = SystemTools.Explorer,
                     Arguments = $"\"{path}\"",
                     UseShellExecute = true
                 });

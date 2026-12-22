@@ -5,6 +5,27 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+### Added
+- The app now asks before it cleans, deletes permanently, empties the Recycle Bin, compacts a virtual disk (which shuts down WSL) or removes drivers. It says where the items go and warns when they may hold uncommitted Git changes.
+
+### Changed
+- Moved to .NET 10, which Microsoft supports until November 2028. Support for .NET 8 ended in November 2026.
+- Cache and temp folders are emptied instead of removed, and files in `%TEMP%` that are younger than a day stay, because a running installer may still need them.
+- After a cleanup the app says that items were moved and that emptying the Recycle Bin frees the space.
+- Saved Gemini CLI chats and checkpoints are no longer selected by default.
+- `--dry-run` wins over `--clean`, and an unknown command line option stops the run.
+
+### Fixed
+- An exclusion inside a folder was ignored when the whole folder was cleaned. The folder now stays.
+- If the Recycle Bin is turned off for a drive, items stay where they are. Windows used to delete them permanently.
+- The image squeezer and the metadata scrubber replaced the original even when it could not be moved to the Recycle Bin.
+- Git folders counted as clean when Git was missing, failed or was slow. They now count as having uncommitted changes.
+- Cleanup History listed selected items that had not been removed.
+
+### Security
+- System folders are protected on every drive, not only on `C:`. Browser password files, `.kube` and `.azure` are protected too, and shared folders such as Documents can never be removed as a whole.
+- Windows tools are started by their full path, so a program placed next to the portable app cannot take their place.
+
 ## [0.3.0] - 2026-12-18
 
 ### Added

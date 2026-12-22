@@ -448,7 +448,10 @@ public sealed class PrivacyScrubber
                     SizeBytes = new FileInfo(sourcePath).Length,
                     CategoryKey = "privacy"
                 };
-                _recycleBinCleaner.CleanItems([backupTarget], sendToRecycleBin: true);
+                if (_recycleBinCleaner.CleanItems([backupTarget], sendToRecycleBin: true).CleanedItems.Count == 0)
+                {
+                    throw new IOException("The original could not be moved to the Recycle Bin, so it was left as it is.");
+                }
             }
         }
 

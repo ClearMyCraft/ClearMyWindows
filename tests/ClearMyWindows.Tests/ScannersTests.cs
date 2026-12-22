@@ -249,7 +249,9 @@ public sealed class ScannersTests
         EnvironmentPaths paths = EnvironmentPaths.CreateForRoot(sandbox.RootPath);
 
         // Note: paths.TempPath == LocalAppData\Temp, so User Temp and %TEMP% overlap -> must only be counted once!
-        sandbox.CreateSizedFile(@"Users\TestUser\AppData\Local\Temp\build.tmp", 3000);
+        sandbox.CreateSizedFile(@"Users\TestUser\AppData\Local\Temp\build.tmp", 3000, timestampUtc: DateTime.UtcNow.AddDays(-3));
+        // A running installer may still need this one, so it must not be counted or offered.
+        sandbox.CreateSizedFile(@"Users\TestUser\AppData\Local\Temp\setup-in-progress.tmp", 900);
         sandbox.CreateSizedFile(@"Users\TestUser\AppData\Local\NVIDIA\DXCache\pipeline.bin", 5000);
         sandbox.CreateSizedFile(@"Users\TestUser\.nuget\http-cache\pkg.dat", 7000);
         sandbox.CreateSizedFile(@"Users\TestUser\AppData\Local\Packages\Canonical.Ubuntu\LocalState\ext4.vhdx", 32_768);

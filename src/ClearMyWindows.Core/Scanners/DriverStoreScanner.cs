@@ -238,7 +238,7 @@ public sealed partial class DriverStoreScanner
         {
             ProcessStartInfo psi = new()
             {
-                FileName = "pnputil.exe",
+                FileName = SystemTools.InSystem32("pnputil.exe"),
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 UseShellExecute = false,
@@ -303,7 +303,7 @@ public sealed partial class DriverStoreScanner
         {
             ProcessStartInfo psi = new()
             {
-                FileName = "pnputil.exe",
+                FileName = SystemTools.InSystem32("pnputil.exe"),
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 UseShellExecute = false,

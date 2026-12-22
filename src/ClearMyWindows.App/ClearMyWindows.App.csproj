@@ -2,19 +2,14 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <AssemblyName>ClearMyWindows</AssemblyName>
     <RootNamespace>ClearMyWindows.App</RootNamespace>
     <ApplicationIcon>..\..\Resources\app.ico</ApplicationIcon>
-    <Version>0.2.1</Version>
-    <Company>Clear My Craft</Company>
     <Product>ClearMyWindows</Product>
     <Description>Native Windows 10/11 system cleaner, AI cache sweeper, orphaned AppData uninstaller, and Space Lens disk visualizer.</Description>
-    <Copyright>Copyright (C) 2026 Clear My Craft. GPL-3.0-or-later.</Copyright>
   </PropertyGroup>
 
   <ItemGroup>

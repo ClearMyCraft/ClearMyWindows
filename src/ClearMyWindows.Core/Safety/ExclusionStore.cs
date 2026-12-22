@@ -145,6 +145,25 @@ public sealed class ExclusionStore
         return removed;
     }
 
+    /// <summary>
+    /// True when an excluded path lies inside this folder. Removing the folder as a whole would
+    /// remove the excluded path with it.
+    /// </summary>
+    public bool HasExclusionInside(string? folderPath)
+    {
+        if (string.IsNullOrWhiteSpace(folderPath))
+        {
+            return false;
+        }
+
+        string prefix = SafetyPolicy.NormalizeForComparison(folderPath).TrimEnd('/') + "/";
+        lock (_sync)
+        {
+            return _rules.Any(rule => SafetyPolicy.NormalizeForComparison(rule.Path)
+                .StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
     public bool IsExcluded(string? candidatePath)
     {
         if (string.IsNullOrWhiteSpace(candidatePath))

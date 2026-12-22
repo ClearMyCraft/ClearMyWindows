@@ -571,7 +571,7 @@ public sealed class WindowsDebloatManager
         {
             ProcessStartInfo psi = new()
             {
-                FileName = "powershell.exe",
+                FileName = SystemTools.PowerShell,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 UseShellExecute = false,
@@ -685,7 +685,7 @@ public sealed class WindowsDebloatManager
         {
             ProcessStartInfo psi = new()
             {
-                FileName = "powershell.exe",
+                FileName = SystemTools.PowerShell,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 UseShellExecute = false,

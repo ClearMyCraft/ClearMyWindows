@@ -20,7 +20,11 @@ public sealed class JunkScanner
         string CategoryKey,
         string Path,
         string Subtitle,
-        CleanupSafetyLevel SafetyLevel = CleanupSafetyLevel.Safe);
+        CleanupSafetyLevel SafetyLevel = CleanupSafetyLevel.Safe,
+        TimeSpan? OnlyOlderThan = null);
+
+    /// <summary>Running installers keep files here that they have not opened yet.</summary>
+    private static readonly TimeSpan TempFileGracePeriod = TimeSpan.FromDays(1);
 
     public JunkScanner(EnvironmentPaths? paths = null, ExclusionStore? exclusions = null)
     {
@@ -77,10 +81,12 @@ public sealed class JunkScanner
             scannedLocations++;
             progress?.Report(rule.Path);
 
-            (long sizeBytes, int fileCount, DateTimeOffset? lastMod) = DirectorySizer.MeasureDirectory(
-                rule.Path,
-                _exclusions,
-                cancellationToken);
+            List<FolderEntry> entries = FolderContents
+                .Removable(rule.Path, _exclusions, rule.OnlyOlderThan, cancellationToken: cancellationToken)
+                .ToList();
+            long sizeBytes = entries.Sum(e => e.SizeBytes);
+            int fileCount = entries.Sum(e => e.FileCount);
+            DateTimeOffset? lastMod = entries.Max(e => e.LastModified);
 
             if (sizeBytes <= 0)
             {
@@ -98,7 +104,9 @@ public sealed class JunkScanner
                 SafetyLevel = rule.SafetyLevel,
                 IsSelectedByDefault = rule.SafetyLevel == CleanupSafetyLevel.Safe,
                 WarningBadge = rule.SafetyLevel == CleanupSafetyLevel.ReadOnlyInsight ? "Read-only insight" : null,
-                LastModified = lastMod
+                LastModified = lastMod,
+                KeepsFolder = true,
+                OnlyOlderThan = rule.OnlyOlderThan
             };
 
             switch (rule.CategoryKey)
@@ -218,9 +226,9 @@ public sealed class JunkScanner
         return
         [
             // System Junk
-            new("sys-user-temp", "User Temporary Files", "system", Path.Combine(local, "Temp"), "Transient app & installer scratch files"),
-            new("sys-env-temp", "Active %TEMP% Scratch", "system", _paths.TempPath, "Session temporary directory"),
-            new("sys-win-temp", "Windows System Temp", "system", Path.Combine(win, "Temp"), "OS service temporary files"),
+            new("sys-user-temp", "User Temporary Files", "system", Path.Combine(local, "Temp"), "App & installer scratch files older than a day", OnlyOlderThan: TempFileGracePeriod),
+            new("sys-env-temp", "Active %TEMP% Scratch", "system", _paths.TempPath, "Session files older than a day", OnlyOlderThan: TempFileGracePeriod),
+            new("sys-win-temp", "Windows System Temp", "system", Path.Combine(win, "Temp"), "OS service files older than a day", OnlyOlderThan: TempFileGracePeriod),
             new("sys-crashdumps", "Application CrashDumps", "system", Path.Combine(local, "CrashDumps"), "User-mode .dmp process crash dumps"),
             new("sys-wer-local", "Windows Error Reporting (User)", "system", Path.Combine(local, "Microsoft", "Windows", "WER"), "Queued & archived crash reports"),
             new("sys-wer-system", "Windows Error Reporting (System)", "system", Path.Combine(progData, "Microsoft", "Windows", "WER"), "System-wide WER report archives"),

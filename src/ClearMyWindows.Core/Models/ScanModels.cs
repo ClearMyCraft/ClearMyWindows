@@ -36,6 +36,12 @@ public sealed record ScanItem
     public string SafetyReason { get; init; } = "Rebuildable cache or temporary file — regenerates automatically when needed.";
     public DateTimeOffset? LastModified { get; init; }
 
+    /// <summary>The folder itself stays. Only what is inside goes, one entry at a time.</summary>
+    public bool KeepsFolder { get; init; }
+
+    /// <summary>With <see cref="KeepsFolder"/>, leaves entries alone that were touched more recently.</summary>
+    public TimeSpan? OnlyOlderThan { get; init; }
+
     public bool IsReadOnly => SafetyLevel == CleanupSafetyLevel.ReadOnlyInsight;
 }
 
@@ -167,5 +173,8 @@ public sealed record CleanOperationResult
     public int SkippedLockedCount { get; init; }
     public bool UsedRecycleBin { get; init; }
     public bool WasDemoNoOp { get; init; }
+
+    /// <summary>What was really removed, with the size that was really removed.</summary>
+    public IReadOnlyList<ScanItem> CleanedItems { get; init; } = [];
     public IReadOnlyList<string> Errors { get; init; } = [];
 }

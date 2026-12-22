@@ -161,7 +161,7 @@ public sealed class TaskSchedulerManager
         {
             ProcessStartInfo psi = new()
             {
-                FileName = "schtasks.exe",
+                FileName = SystemTools.InSystem32("schtasks.exe"),
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 UseShellExecute = false,

@@ -4,7 +4,7 @@ Thanks for helping keep **ClearMyWindows** fast, honest, and safe for Windows us
 
 ## Local Setup
 
-Requirements: **.NET 8.0 SDK** (tests run on any OS; building/running the WPF UI requires Windows 10/11).
+Requirements: **.NET 10 SDK**. The tests run and the whole solution builds on any OS; running the app needs Windows 10/11.
 
 ```powershell
 git clone https://github.com/ClearMyCraft/ClearMyWindows.git
@@ -40,12 +40,12 @@ dotnet run --project src/ClearMyWindows.App -- --demo --demo-section=smartCare -
 
 ## Safety Rules
 
-Every PR must follow these rules:
+Every PR must follow the family-wide [SAFETY.md](https://github.com/ClearMyCraft/.github/blob/main/SAFETY.md) and these rules, which [`.claude/rules/safety.md`](.claude/rules/safety.md) explains in detail:
 
 1. **Offline by default.** Never add analytics, crash reporters, remote flags, or background services/drivers. Optional network tools (like the `winget` updater) must remain opt-in and off by default.
-2. **Recycle Bin first.** Route user-confirmed deletions through `RecycleBinCleaner` by default so items can be restored.
+2. **Ask, then Recycle Bin first.** Show a confirmation that says where the items go, then remove them only through `RecycleBinCleaner` so they can be restored.
 3. **Never weaken `SafetyPolicy`.** Keep `C:\Windows\System32`, `C:\Program Files`, registry hives, SSH keys, `.env`, credentials, Windows Defender, SmartScreen, and Core Isolation protected.
-4. **Keep risky or large items opt-in.** Local LLM weights, git worktrees, blurry photos, large files, and stale downloads must default to unselected.
+4. **Keep risky or large items opt-in.** AI chats, local LLM weights, git worktrees, blurry photos, large files, and stale downloads must default to unselected.
 5. **Keep Core cross-platform testable.** Guard Windows-only APIs in `ClearMyWindows.Core` so `dotnet test` keeps passing everywhere.
 
 ## Pull Requests

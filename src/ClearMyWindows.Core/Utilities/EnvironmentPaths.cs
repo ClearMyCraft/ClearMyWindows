@@ -38,7 +38,8 @@ public sealed class EnvironmentPaths
             ?? NullIfEmpty(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData))
             ?? Path.Combine(UserProfile, "AppData", "Roaming");
         TempPath = tempPath
-            ?? Path.GetTempPath().TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            // %TEMP% is often written with short names such as C:\Users\ALEXAN~1. Expand them.
+            ?? Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         WindowsDir = windowsDir
             ?? NullIfEmpty(Environment.GetEnvironmentVariable("WINDIR"))
             ?? @"C:\Windows";

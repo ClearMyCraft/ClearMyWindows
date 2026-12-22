@@ -109,6 +109,15 @@ public sealed class MediaSqueezer
                 return new MediaSqueezeResult(filePath, true, origLen, origLen, 0, "Image is already optimally compressed.");
             }
 
+            // The smaller copy is complete on disk before the original moves anywhere.
+            string temporaryPath = filePath + ".squeezing";
+            File.WriteAllBytes(temporaryPath, candidate);
+            File.SetLastWriteTimeUtc(temporaryPath, File.GetLastWriteTimeUtc(filePath));
+            if (OperatingSystem.IsWindows())
+            {
+                File.SetCreationTimeUtc(temporaryPath, File.GetCreationTimeUtc(filePath));
+            }
+
             if (sendOriginalToRecycleBin)
             {
                 ScanItem backupItem = new()
@@ -120,10 +129,14 @@ public sealed class MediaSqueezer
                     CategoryKey = "media-squeeze",
                     SafetyReason = "Original uncompressed photo backed up to Recycle Bin before writing squeezed file."
                 };
-                _recycleBinCleaner.CleanItems([backupItem], sendToRecycleBin: true);
+                if (_recycleBinCleaner.CleanItems([backupItem], sendToRecycleBin: true).CleanedItems.Count == 0)
+                {
+                    File.Delete(temporaryPath);
+                    return new MediaSqueezeResult(filePath, false, origLen, origLen, 0, "The original could not be moved to the Recycle Bin, so it was left as it is.");
+                }
             }
 
-            File.WriteAllBytes(filePath, candidate);
+            File.Move(temporaryPath, filePath, overwrite: true);
             long saved = origLen - candidate.LongLength;
             return new MediaSqueezeResult(
                 filePath,

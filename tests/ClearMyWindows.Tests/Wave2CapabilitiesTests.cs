@@ -295,7 +295,7 @@ public sealed class Wave2CapabilitiesTests
         using TempTestSandbox sandbox = new();
         EnvironmentPaths paths = EnvironmentPaths.CreateForRoot(sandbox.RootPath);
 
-        string tempJunkFile = sandbox.CreateSizedFile(@"Users\TestUser\AppData\Local\Temp\cache_blob.tmp", 4096);
+        string tempJunkFile = sandbox.CreateSizedFile(@"Users\TestUser\AppData\Local\Temp\cache_blob.tmp", 4096, timestampUtc: DateTime.UtcNow.AddDays(-3));
         string historyFile = Path.Combine(sandbox.RootPath, "cli-history.json");
         string trendFile = Path.Combine(sandbox.RootPath, "cli-trends.json");
         string exclFile = Path.Combine(sandbox.RootPath, "cli-exclusions.json");
@@ -370,6 +370,21 @@ public sealed class Wave2CapabilitiesTests
 
         Assert.True(explorer.SetEnabled(false, fakeExe));
         Assert.False(explorer.IsEnabled());
+    }
+
+    internal static byte[] CreateSqueezablePng()
+    {
+        string path = Path.GetTempFileName();
+        try
+        {
+            WriteSyntheticRgbPng(path, 48, 48, (x, y, _, _) => ((byte)x, (byte)y, 0),
+                CompressionLevel.NoCompression, includeBloatedTextMetadata: true);
+            return File.ReadAllBytes(path);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     private static void WriteSyntheticRgbPng(

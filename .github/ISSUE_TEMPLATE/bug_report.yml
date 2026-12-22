@@ -43,7 +43,7 @@ body:
     id: version
     attributes:
       label: ClearMyWindows version & architecture
-      placeholder: "e.g. 0.2.1 (win-x64) or Nightly (win-arm64)"
+      placeholder: "e.g. 0.3.0 (win-x64) or Nightly (win-arm64)"
     validations:
       required: true
   - type: input

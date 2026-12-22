@@ -177,7 +177,7 @@ public sealed class VhdxCompactor
         {
             ProcessStartInfo psi = new()
             {
-                FileName = "wsl.exe",
+                FileName = SystemTools.InSystem32("wsl.exe"),
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 UseShellExecute = false,
@@ -233,7 +233,7 @@ public sealed class VhdxCompactor
         {
             ProcessStartInfo psi = new()
             {
-                FileName = "wsl.exe",
+                FileName = SystemTools.InSystem32("wsl.exe"),
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 UseShellExecute = false,

@@ -11,7 +11,7 @@ Push-Location $repoRoot
 try {
     $numericVersion = ($Version -split '-')[0]
     if ($numericVersion -notmatch '^\d+\.\d+\.\d+$') {
-        $numericVersion = "0.2.1"
+        $numericVersion = ([xml](Get-Content (Join-Path $repoRoot "Directory.Build.props"))).Project.PropertyGroup.Version
     }
 
     $publishRoot = Join-Path $repoRoot "publish"

@@ -1,0 +1,15 @@
+<Project>
+
+  <!-- One place for the version and the settings every project shares. Release builds override Version. -->
+  <PropertyGroup>
+    <Version>0.3.0</Version>
+    <Company>Clear My Craft</Company>
+    <Copyright>Copyright (C) 2026 Clear My Craft. GPL-3.0-or-later.</Copyright>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- A new advisory should show up as a warning, not stop every build on the day it is published. -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <WarningsNotAsErrors>NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
+  </PropertyGroup>
+
+</Project>

@@ -1,10 +1,12 @@
+using System.Text.RegularExpressions;
+
 namespace ClearMyWindows.Core.Safety;
 
 /// <summary>
 /// Hard safety boundary preventing selection or deletion of critical Windows directories,
 /// registry hives, SSH/GPG keys, developer secrets, AI auth tokens, and agent rule files.
 /// </summary>
-public static class SafetyPolicy
+public static partial class SafetyPolicy
 {
     private static readonly HashSet<string> ProtectedExactFileNames = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -40,34 +42,43 @@ public static class SafetyPolicy
         "pagefile.sys",
         "hiberfil.sys",
         "swapfile.sys",
-        "bootmgr"
+        "bootmgr",
+        "Login Data",
+        "Login Data For Account",
+        "key4.db",
+        "logins.json"
     };
 
-    private static readonly string[] ProtectedWindowsPrefixes =
-    [
-        "c:/windows/system32",
-        "c:/windows/syswow64",
-        "c:/windows/winsxs",
-        "c:/windows/boot",
-        "c:/windows/systemapps",
-        "c:/windows/servicing",
-        "c:/windows/system32/config",
-        "c:/program files",
-        "c:/program files (x86)",
-        "c:/recovery",
-        "c:/system volume information",
-        "/system",
-        "/usr",
-        "/bin",
-        "/sbin",
-        "/etc"
-    ];
+    // Windows is not always on C:, and a second disk can hold an older installation.
+    [GeneratedRegex(@"^[a-z]:/(windows/(system32|syswow64|winsxs|boot|systemapps|servicing)|program files( \(x86\))?|recovery|system volume information)(/|$)|^[a-z]:/(windows|users|programdata)$")]
+    private static partial Regex SystemTreeRegex();
+
+    /// <summary>Folders many apps and people share. What is inside them can go, the folder cannot.</summary>
+    [GeneratedRegex(@"^[a-z]:/(users/[^/]+|users/[^/]+/(desktop|documents|downloads|pictures|music|videos|contacts|favorites|links|saved games|searches|onedrive[^/]*|source|source/repos|appdata|appdata/(local|locallow|roaming)))$")]
+    private static partial Regex SharedFolderRegex();
+
+    /// <summary>The same folders where this person moved them, for example Documents on D:.</summary>
+    private static readonly HashSet<string> KnownFolders = new[]
+        {
+            Environment.SpecialFolder.UserProfile, Environment.SpecialFolder.MyDocuments,
+            Environment.SpecialFolder.DesktopDirectory, Environment.SpecialFolder.MyPictures,
+            Environment.SpecialFolder.MyMusic, Environment.SpecialFolder.MyVideos,
+            Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolder.ApplicationData,
+            Environment.SpecialFolder.CommonApplicationData, Environment.SpecialFolder.Windows,
+        }
+        .Select(folder => NormalizeForComparison(Environment.GetFolderPath(folder)))
+        .Where(path => path.Length > 0)
+        .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    private static readonly string[] ProtectedUnixTrees = ["/system", "/usr", "/bin", "/sbin", "/etc"];
 
     private static readonly string[] ProtectedDirectorySegments =
     [
         "/.ssh/",
         "/.gnupg/",
         "/.aws/",
+        "/.kube/",
+        "/.azure/",
         "/windows/system32/",
         "/windows/syswow64/",
         "/windows/winsxs/",
@@ -99,12 +110,41 @@ public static class SafetyPolicy
             normalized = normalized.Replace("//", "/", StringComparison.Ordinal);
         }
 
+        // "\\?\C:\..." is the long-path spelling of the same place.
+        if (normalized.StartsWith("/?/", StringComparison.Ordinal))
+        {
+            normalized = normalized[3..];
+        }
+
+        if (normalized.Contains("/.", StringComparison.Ordinal))
+        {
+            normalized = ResolveDotSegments(normalized);
+        }
+
         if (normalized.Length > 3 && normalized.EndsWith('/'))
         {
             normalized = normalized.TrimEnd('/');
         }
 
         return normalized;
+    }
+
+    private static string ResolveDotSegments(string path)
+    {
+        List<string> parts = [];
+        foreach (string part in path.Split('/'))
+        {
+            if (part == ".." && parts.Count > 1)
+            {
+                parts.RemoveAt(parts.Count - 1);
+            }
+            else if (part is not ("." or ".."))
+            {
+                parts.Add(part);
+            }
+        }
+
+        return string.Join('/', parts);
     }
 
     public static bool IsProtectedPath(string? path, out string reason)
@@ -125,21 +165,11 @@ public static class SafetyPolicy
             return true;
         }
 
-        // Exact Windows root folders themselves (e.g., C:\Windows, C:\Users)
-        if (lower is "c:/windows" or "c:/users" or "c:/programdata")
+        if (SystemTreeRegex().IsMatch(lower) ||
+            ProtectedUnixTrees.Any(tree => lower == tree || lower.StartsWith(tree + "/", StringComparison.Ordinal)))
         {
-            reason = "Top-level Windows system directory is protected.";
+            reason = "Protected system folder.";
             return true;
-        }
-
-        // Protected Windows system directory trees
-        foreach (string prefix in ProtectedWindowsPrefixes)
-        {
-            if (lower == prefix || lower.StartsWith(prefix + "/", StringComparison.Ordinal))
-            {
-                reason = $"Protected system tree '{prefix}' cannot be modified.";
-                return true;
-            }
         }
 
         // Protected directory segments anywhere in path (supports relative/sandboxed paths too)
@@ -194,8 +224,30 @@ public static class SafetyPolicy
         return false;
     }
 
+    /// <summary>
+    /// The check before anything is removed. It is stricter than <see cref="IsProtectedPath"/>,
+    /// which scanners also use to decide where they may look: a scan may enter Documents, but
+    /// Documents itself must never be removed.
+    /// </summary>
+    public static bool IsRemovalBlocked(string? path, out string reason)
+    {
+        if (IsProtectedPath(path, out reason))
+        {
+            return true;
+        }
+
+        string normalized = NormalizeForComparison(path!);
+        if (SharedFolderRegex().IsMatch(normalized.ToLowerInvariant()) || KnownFolders.Contains(normalized))
+        {
+            reason = "Your files and apps share this folder. Pick something inside it instead.";
+            return true;
+        }
+
+        return false;
+    }
+
     public static bool IsAllowedForDeletion(string? path) =>
-        !IsProtectedPath(path, out _);
+        !IsRemovalBlocked(path, out _);
 
     private static string GetLeafName(string normalizedPath)
     {

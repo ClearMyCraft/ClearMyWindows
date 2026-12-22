@@ -686,7 +686,7 @@ public sealed class WindowsHygieneManager
         {
             ProcessStartInfo psi = new()
             {
-                FileName = "powercfg.exe",
+                FileName = SystemTools.InSystem32("powercfg.exe"),
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 UseShellExecute = false,
